@@ -72,6 +72,13 @@ struct ProviderPanel: Identifiable {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
+    /// Reset time alone. For layouts whose gauge already states the remaining
+    /// percentage, "사용 44%" is just its complement restated in fewer pixels than
+    /// it costs, and it pushed the reset time onto a second line.
+    func resetCaption(for window: UsageWindow) -> String {
+        fmtReset(window.resetsAt, estimate: window.resetIsEstimate) ?? "초기화 시각 미제공"
+    }
+
     func caption(for window: UsageWindow) -> String {
         var value = "사용 \(fmtPercent(window.usedPercent))"
         if let reset = fmtReset(window.resetsAt, estimate: window.resetIsEstimate) {
@@ -211,11 +218,19 @@ struct UsagePopover: View {
                 }
             }
 
+            LoginItemToggle()
+
             TelegramPanel()
             EmailPanel()
         }
         .padding(14)
-        .frame(minWidth: 330, idealWidth: 352, maxWidth: 440)
+        // Approval happens in System Settings, so the state can change while the
+        // app is untouched. Re-read it every time the popover appears.
+        .onAppear { store.refreshLoginItemState() }
+        // Fixed rather than a range. With a flexible width every theme sized
+        // itself to its own content, so TIDE opened narrower than ORIGINAL and
+        // TERMINAL's captions wrapped at the narrow end of the range.
+        .frame(width: 352)
         .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -362,7 +377,10 @@ struct RingGauge: View {
     var body: some View {
         ZStack {
             Circle().stroke(.primary.opacity(0.12), lineWidth: lineWidth)
-            if let remaining {
+            // The minimum sliver exists so "almost out" still reads. At exactly
+            // zero there is nothing left to show, and a stray red dot on an empty
+            // ring reads as "a little remains".
+            if let remaining, remaining > 0 {
                 Circle()
                     .trim(from: 0, to: max(0.02, min(remaining / 100, 1)))
                     .stroke(Color(nsColor: Pressure(remaining: remaining).fillColor),
@@ -382,7 +400,7 @@ struct ColumnGauge: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let remaining: Double?
     let height: CGFloat
-    var width: CGFloat = 30
+    var width: CGFloat = 24
 
     private var fraction: Double { min(max((remaining ?? 0) / 100, 0), 1) }
 
@@ -416,12 +434,16 @@ struct ColumnGauge: View {
 
 /// TERMINAL's bar, drawn with block characters. Filled cells sit on the RIGHT so
 /// the drain direction matches every other meter in the app.
-func blockBar(remaining: Double?, cells: Int = 14) -> String {
-    guard let remaining else { return String(repeating: "·", count: cells) }
+///
+/// The two halves are returned separately because they must not share a colour.
+/// Tinting the whole string by pressure painted all fourteen cells red at 0%,
+/// which read as a full red bar — the exact opposite of empty.
+func blockBar(remaining: Double?, cells: Int = 14) -> (empty: String, filled: String) {
+    guard let remaining else { return (String(repeating: "·", count: cells), "") }
     let clamped = min(max(remaining, 0), 100) / 100
     var filled = Int((clamped * Double(cells)).rounded())
     if clamped > 0 { filled = max(filled, 1) }   // never hide the last sliver
-    return String(repeating: "░", count: cells - filled) + String(repeating: "█", count: filled)
+    return (String(repeating: "░", count: cells - filled), String(repeating: "█", count: filled))
 }
 
 // MARK: - ORIGINAL
@@ -617,15 +639,26 @@ struct TerminalLayout: View {
                         ForEach(Array(panel.windows.enumerated()), id: \.offset) { _, window in
                             let remaining = window.remainingPercent
                             let pressure = Pressure(remaining: remaining)
+                            let bar = blockBar(remaining: remaining)
                             VStack(alignment: .leading, spacing: 1) {
                                 HStack(spacing: 7) {
                                     Text(window.label)
                                         .font(.consoleBody)
                                         .foregroundStyle(.white.opacity(0.9))
                                         .frame(width: labelWidth, alignment: .leading)
-                                    Text(blockBar(remaining: remaining))
-                                        .font(.consoleBar)
-                                        .foregroundStyle(pressureOnDark(pressure))
+                                    // Empty cells stay neutral; only the filled
+                                    // cells carry the pressure colour. Two views
+                                    // rather than concatenated Text runs, because
+                                    // Text.foregroundStyle is macOS 14+ and the
+                                    // deprecated alternative would fail CI's
+                                    // warnings-as-errors build.
+                                    HStack(spacing: 0) {
+                                        Text(bar.empty)
+                                            .foregroundStyle(.white.opacity(0.22))
+                                        Text(bar.filled)
+                                            .foregroundStyle(pressureOnDark(pressure))
+                                    }
+                                    .font(.consoleBar)
                                     Text(fmtPercent(remaining))
                                         .font(.consoleBar)
                                         .foregroundStyle(.white)
@@ -633,10 +666,13 @@ struct TerminalLayout: View {
                                         .font(.system(.caption2, design: .monospaced).weight(.semibold))
                                         .foregroundStyle(pressureOnDark(pressure))
                                 }
+                                // A caption indented to the bar column had no
+                                // room left and wrapped onto a second line.
                                 Text(panel.caption(for: window))
                                     .font(.system(.caption2, design: .monospaced))
                                     .foregroundStyle(.white.opacity(0.6))
-                                    .padding(.leading, labelWidth + 7)
+                                    .padding(.leading, 14)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                     }
@@ -674,30 +710,42 @@ struct TideLayout: View {
                     if let error = panel.error {
                         PanelError(message: error)
                     } else {
-                        HStack(alignment: .bottom, spacing: 14) {
+                        // Legend beside the columns, not beneath them. A provider
+                        // with one window (Codex today) left the right half of the
+                        // card empty and pushed the popover needlessly tall.
+                        HStack(alignment: .bottom, spacing: 12) {
                             ForEach(Array(panel.windows.enumerated()), id: \.offset) { _, window in
-                                let remaining = window.remainingPercent
-                                let pressure = Pressure(remaining: remaining)
                                 VStack(spacing: 4) {
-                                    Text(fmtPercent(remaining))
+                                    Text(fmtPercent(window.remainingPercent))
                                         .font(.rowValue)
-                                    ColumnGauge(remaining: remaining, height: columnHeight)
+                                    ColumnGauge(remaining: window.remainingPercent,
+                                                height: columnHeight)
                                     Text(window.label.replacingOccurrences(of: " 한도", with: ""))
                                         .font(.system(.caption2, design: .rounded).weight(.semibold))
-                                    Text(pressure.word)
-                                        .font(.rowState)
-                                        .foregroundStyle(Color(nsColor: pressure.textColor))
                                 }
                             }
-                            Spacer(minLength: 0)
-                        }
 
-                        VStack(alignment: .leading, spacing: 2) {
-                            ForEach(Array(panel.windows.enumerated()), id: \.offset) { _, window in
-                                Text("\(window.label) · \(panel.caption(for: window))")
-                                    .font(.rowCaption)
-                                    .foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: 5) {
+                                ForEach(Array(panel.windows.enumerated()), id: \.offset) { _, window in
+                                    let pressure = Pressure(remaining: window.remainingPercent)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        HStack(spacing: 5) {
+                                            Text(window.label)
+                                                .font(.rowLabel)
+                                            Text(pressure.word)
+                                                .font(.rowState)
+                                                .foregroundStyle(Color(nsColor: pressure.textColor))
+                                        }
+                                        Text(panel.resetCaption(for: window))
+                                            .font(.rowCaption)
+                                            .foregroundStyle(.secondary)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                }
                             }
+                            .padding(.bottom, 2)
+
+                            Spacer(minLength: 0)
                         }
                     }
                 }
@@ -748,12 +796,14 @@ struct SuppressedProvidersBar: View {
     var body: some View {
         let suppressed = store.suppressedProviders
         if !suppressed.isEmpty {
+            // Reads "숨김: Claude  표시". Naming the provider twice in a row
+            // ("Claude 숨김  Claude 표시") was just noise.
             HStack(spacing: 6) {
                 Image(systemName: "eye.slash")
                     .imageScale(.small)
-                Text(suppressed.map(\.shortName).joined(separator: ", ") + " 숨김")
+                Text("숨김: " + suppressed.map(\.shortName).joined(separator: ", "))
                 ForEach(suppressed, id: \.self) { provider in
-                    Button("\(provider.shortName) 표시") {
+                    Button(suppressed.count > 1 ? "\(provider.shortName) 표시" : "표시") {
                         store.setVisibility(provider, .shown)
                     }
                     .buttonStyle(.link)
@@ -763,6 +813,44 @@ struct SuppressedProvidersBar: View {
             .font(.fineprint)
             .foregroundStyle(.secondary)
         }
+    }
+}
+
+// MARK: - Login item
+
+struct LoginItemToggle: View {
+    @EnvironmentObject private var store: UsageStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Toggle("로그인 시 자동 실행", isOn: Binding(
+                get: { store.launchesAtLogin },
+                set: { store.launchesAtLogin = $0 }
+            ))
+            .toggleStyle(.checkbox)
+            .font(.controlLabel)
+            .disabled(isUnavailable)
+
+            if let message = store.loginItemState.message {
+                HStack(spacing: 6) {
+                    Text(message)
+                        .font(.fineprint)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if case .requiresApproval = store.loginItemState,
+                       let url = LoginItem.settingsURL {
+                        Button("열기") { NSWorkspace.shared.open(url) }
+                            .buttonStyle(.link)
+                            .font(.fineprint)
+                    }
+                }
+            }
+        }
+    }
+
+    private var isUnavailable: Bool {
+        if case .unavailable = store.loginItemState { return true }
+        return false
     }
 }
 
@@ -940,6 +1028,7 @@ struct SettingsView: View {
                     .font(.fineprint)
                     .foregroundStyle(.secondary)
             }
+            LoginItemToggle()
             Section("예약된 알림") {
                 if store.scheduledEvents.isEmpty {
                     Text("예약된 초기화 알림이 없습니다.")

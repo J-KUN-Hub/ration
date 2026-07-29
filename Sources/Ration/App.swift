@@ -12,6 +12,8 @@ import RationCore
 struct RationApp: App {
     @StateObject private var store = UsageStore()
 
+
+
     var body: some Scene {
         MenuBarExtra {
             UsagePopover()
@@ -64,6 +66,14 @@ final class UsageStore: ObservableObject {
     }
     @Published private(set) var localAlertStatus: String?
 
+    /// Mirrors the system's login-item state. Not a stored preference: the user
+    /// can revoke it in System Settings and we would never be told.
+    @Published private(set) var loginItemState = LoginItem.state
+    var launchesAtLogin: Bool {
+        get { loginItemState.isOn }
+        set { loginItemState = LoginItem.set(newValue) }
+    }
+
     @Published var telegramTokenDraft = ""
     @Published var telegramStatus = Settings.telegramChatID == nil ? "연결 안 됨" : "연결됨"
     @Published var telegramConnected = Settings.telegramChatID != nil
@@ -103,6 +113,12 @@ final class UsageStore: ObservableObject {
         }
         observeSystemEvents()
         Task { await AlertCenter.shared.refreshAuthorizationStatus() }
+    }
+
+    /// Re-reads the login-item state. Called when the popover opens, because
+    /// approval happens outside the app and can be revoked there too.
+    func refreshLoginItemState() {
+        loginItemState = LoginItem.state
     }
 
     /// Waking from sleep and moving the clock both invalidate every countdown we

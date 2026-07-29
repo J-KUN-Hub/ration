@@ -39,6 +39,16 @@ public enum Pressure: Sendable, CaseIterable {
         }
     }
 
+    /// Concrete fill for a known appearance.
+    ///
+    /// Required for manual drawing: a `dynamicProvider` colour is an NSColor
+    /// *catalog* entry, and setting one as the stroke or fill of an offscreen
+    /// context draws nothing at all — silently. Callers that own their drawing
+    /// resolve the appearance themselves and ask for a real colour.
+    public func fillColor(dark: Bool) -> NSColor {
+        dark ? baseColor : baseColor.blended(withFraction: 0.28, of: .black) ?? baseColor
+    }
+
     /// Small-text version of the accent. The state word is caption-sized —
     /// normal text by WCAG — so it needs 4.5:1, which the raw accents miss in
     /// light mode.
@@ -69,24 +79,37 @@ public enum Pressure: Sendable, CaseIterable {
 /// so switching light/dark left a stale-coloured outline until some unrelated
 /// state change rebuilt the image. A drawing handler re-runs per draw, under the
 /// appearance actually in effect.
+/// Battery shell colour for a known appearance. Concrete on purpose — see
+/// `Pressure.fillColor(dark:)`.
+func gaugeShellColor(dark: Bool) -> NSColor {
+    dark ? NSColor(white: 1, alpha: 0.62) : NSColor(white: 0, alpha: 0.58)
+}
+
 public func gaugeImage(remainingFraction fraction: Double?) -> NSImage {
     let size = NSSize(width: 24, height: 13)
     let image = NSImage(size: size, flipped: false) { _ in
+        // The handler runs on every draw, so reading the appearance here is what
+        // keeps the gauge correct across a light/dark switch. It also has to be
+        // read explicitly: dynamic NSColors draw nothing in this context, which
+        // is how the outline and nub disappeared entirely while the fill stayed.
+        let dark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let shell = gaugeShellColor(dark: dark)
+
         let bodyRect = NSRect(x: 0.5, y: 2, width: 19, height: 9.5)
         let outline = NSBezierPath(roundedRect: bodyRect, xRadius: 2.5, yRadius: 2.5)
-        NSColor.labelColor.withAlphaComponent(0.55).setStroke()
+        shell.setStroke()
         outline.lineWidth = 1
         outline.stroke()
 
         let nub = NSBezierPath(roundedRect: NSRect(x: 20, y: 4.75, width: 2.2, height: 4),
                               xRadius: 1, yRadius: 1)
-        NSColor.labelColor.withAlphaComponent(0.55).setFill()
+        shell.setFill()
         nub.fill()
 
         guard let fraction else {
             // No data: a dash inside the gauge. Never an empty gauge, which
             // would read as "quota exhausted".
-            NSColor.labelColor.withAlphaComponent(0.5).setFill()
+            shell.setFill()
             NSBezierPath(rect: NSRect(x: bodyRect.midX - 3.5, y: bodyRect.midY - 0.6,
                                       width: 7, height: 1.2)).fill()
             return true
@@ -104,7 +127,7 @@ public func gaugeImage(remainingFraction fraction: Double?) -> NSImage {
         let fillRect = NSRect(x: inset.maxX - fillWidth, y: inset.minY,
                               width: fillWidth, height: inset.height)
         NSBezierPath(roundedRect: fillRect, xRadius: 1.5, yRadius: 1.5).setClip()
-        Pressure(remaining: clamped * 100).fillColor.setFill()
+        Pressure(remaining: clamped * 100).fillColor(dark: dark).setFill()
         NSBezierPath(rect: fillRect).fill()
         NSGraphicsContext.restoreGraphicsState()
         return true

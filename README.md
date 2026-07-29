@@ -4,20 +4,36 @@ macOS menu-bar app showing how much Codex and Claude subscription quota you have
 left. Reads two local files, keeps no credentials, and sends nothing unless you
 switch on an optional alert channel.
 
+Requires macOS 13 or later.
+
 A ration is a fixed allowance for a fixed period. That is exactly what a 5-hour
 or weekly usage window is, and it is deliberately not a token counter: token and
 API cost accounting is a different question that this app stays out of.
 
-Requires macOS 13 or later.
-
-## Build
+## Build and install
 
 ```sh
 swift build -c release
 swift test
 ./Scripts/build-app.sh
-open .build/Ration.app
+cp -R .build/Ration.app /Applications/
+open /Applications/Ration.app
 ```
+
+There is no Dock icon and no application menu: this is an `LSUIElement` app, so it
+lives entirely in the menu bar. Quit from the 종료 button in the popover.
+
+Use the app bundle rather than `swift run`. Notifications and start-at-login both
+need a bundle identifier and silently do nothing without one.
+
+The icon is generated, not hand-drawn:
+
+```sh
+swift Scripts/make-icon.swift    # writes Resources/Ration.icns
+```
+
+Each size is drawn at its own resolution rather than downscaled from one master,
+so the 16pt icon stays legible instead of turning into grey mush.
 
 ## Layout
 

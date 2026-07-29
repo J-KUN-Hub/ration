@@ -15,9 +15,16 @@ swift build -c release
 
 app="$PWD/.build/Ration.app"
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 cp .build/release/Ration "$app/Contents/MacOS/Ration"
+
+# Regenerate the icon only when it is missing, so a normal build stays fast.
+if [[ ! -f Resources/Ration.icns ]]; then
+  print "Resources/Ration.icns missing; generating"
+  swift Scripts/make-icon.swift
+fi
+cp Resources/Ration.icns "$app/Contents/Resources/Ration.icns"
 
 identity="${DEVELOPER_ID:--}"
 codesign --force --options runtime --sign "$identity" "$app"
