@@ -5,11 +5,16 @@
 <h1 align="center">Ration</h1>
 
 <p align="center">
+  <strong>English</strong> · <a href="README.ko.md">한국어</a>
+</p>
+
+<p align="center">
   <strong>A local-first macOS menu bar for your Codex and Claude allowance.</strong><br>
   See what is left, when it resets, and nothing more than you need.
 </p>
 
 <p align="center">
+  <a href="https://github.com/J-KUN-Hub/ration/releases/latest"><img src="https://img.shields.io/github/v/release/J-KUN-Hub/ration?display_name=tag" alt="Latest release"></a>
   <a href="https://github.com/J-KUN-Hub/ration/actions/workflows/build.yml"><img src="https://github.com/J-KUN-Hub/ration/actions/workflows/build.yml/badge.svg" alt="Build status"></a>
   <img src="https://img.shields.io/badge/macOS-13%2B-111827?logo=apple&logoColor=white" alt="macOS 13 or later">
   <img src="https://img.shields.io/badge/Swift-6.0-F05138?logo=swift&logoColor=white" alt="Swift 6">
@@ -17,8 +22,9 @@
 </p>
 
 <p align="center">
+  <a href="#download">Download</a> ·
   <a href="#features">Features</a> ·
-  <a href="#build-and-install">Install</a> ·
+  <a href="#build-and-install">Build</a> ·
   <a href="#privacy-by-default">Privacy</a> ·
   <a href="#development">Development</a>
 </p>
@@ -36,6 +42,26 @@ Mail alerts.
 
 > Ration is an independent open-source project and is not affiliated with
 > OpenAI or Anthropic.
+
+## Download
+
+Get the current build from [GitHub Releases](https://github.com/J-KUN-Hub/ration/releases/latest)
+and download `Ration-1.3.0-macOS-arm64.zip`.
+
+1. Unzip the archive and move `Ration.app` to `/Applications`.
+2. On first launch, Control-click `Ration.app` in Finder and choose **Open**.
+3. If macOS still blocks it, open **System Settings → Privacy & Security** and
+   choose **Open Anyway** only after confirming that you downloaded it from
+   this repository.
+4. Look for the Ration gauge in the menu bar; the app intentionally has no Dock
+   icon.
+
+> **Signing notice:** the downloadable v1.3.0 build is for Apple silicon
+> (`arm64`), uses an ad-hoc signature, and is not Apple-notarized because this
+> project does not currently have a Developer ID Application certificate.
+> Gatekeeper will therefore warn on first launch. If you prefer not to override
+> Gatekeeper, build Ration from source below. Intel Mac users must also build
+> from source.
 
 ## Features
 
