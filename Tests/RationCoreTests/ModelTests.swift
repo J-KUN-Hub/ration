@@ -148,3 +148,28 @@ final class EmailValidationTests: XCTestCase {
         XCTAssertFalse(isPlausibleEmail("someone@.com"))
     }
 }
+
+final class WidgetThemeTests: XCTestCase {
+    func testFiveThemesAreOffered() {
+        XCTAssertEqual(WidgetTheme.allCases.count, 5)
+    }
+
+    /// Raw values are persisted in UserDefaults. Renaming one silently resets a
+    /// user's chosen skin, so they are pinned here.
+    func testRawValuesArePinned() {
+        XCTAssertEqual(WidgetTheme.allCases.map(\.rawValue),
+                       ["original", "reliquary", "halo", "terminal", "tide"])
+    }
+
+    func testUnknownStoredValueFallsBackToOriginal() {
+        XCTAssertNil(WidgetTheme(rawValue: "signal"))
+    }
+
+    func testLabelsAndSummariesAreDistinctAndPresent() {
+        XCTAssertEqual(Set(WidgetTheme.allCases.map(\.label)).count, 5)
+        XCTAssertEqual(Set(WidgetTheme.allCases.map(\.summary)).count, 5)
+        for theme in WidgetTheme.allCases {
+            XCTAssertFalse(theme.summary.isEmpty, "\(theme.label) 설명 누락")
+        }
+    }
+}

@@ -255,8 +255,32 @@ public enum IconSource: String, Sendable, CaseIterable {
 
 /// Themes only change the expanded, click-to-open presentation. The status bar
 /// keeps the compact battery in every theme.
+///
+/// Every theme must render the same facts — window label, remaining percent,
+/// state word, used percent, reset time, plan, sample age. A theme is a change of
+/// clothes, never a change of content.
 public enum WidgetTheme: String, Sendable, CaseIterable {
-    case original, reliquary, halo
+    /// Horizontal capsule meters in a plain list.
+    case original
+    /// Ornate dark card with liquid vessels.
+    case reliquary
+    /// Airy card with ring meters.
+    case halo
+    /// Monospaced block bars on a dark console surface.
+    case terminal
+    /// Vertical reservoirs filling from the bottom.
+    case tide
 
     public var label: String { rawValue.uppercased() }
+
+    /// One line describing the look, for the picker's help text.
+    public var summary: String {
+        switch self {
+        case .original:  return "가로 미터 목록"
+        case .reliquary: return "어두운 장식 카드와 액체 용기"
+        case .halo:      return "밝은 카드와 링 미터"
+        case .terminal:  return "모노스페이스 콘솔 블록 바"
+        case .tide:      return "아래에서 차오르는 세로 저수조"
+        }
+    }
 }

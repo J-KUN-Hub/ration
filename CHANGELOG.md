@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.3.0
+
+Popover redesign. Same data, restructured presentation.
+
+### Changed
+
+- A theme now renders the whole popover. Previously each theme was a decorative
+  header stacked on top of one shared list, so switching skin changed nothing
+  that mattered and showed the same numbers twice.
+- Removed the "AI USAGE / 사용 가능량" banner. It repeated the figures directly
+  below it and pushed the real content down.
+- One meter per reported window instead of one per provider. Codex currently
+  reports a weekly window, Claude reports 5-hour and weekly, so the meter count
+  follows the provider rather than a hardcoded assumption.
+- Two new themes, five in total: `TERMINAL` (monospaced console block bars) and
+  `TIDE` (vertical reservoirs filling from the bottom). Block bars fill from the
+  right like every other meter, and unknown data draws dots rather than an empty
+  bar, which would read as exhausted.
+- Every theme now shows plan, sample age and staleness, window label, remaining
+  percent, state word, used percent and reset time. A theme is a change of
+  clothes, not of content.
+- Themed dark surfaces use an explicitly light-blended accent. `Pressure`
+  resolves against the system appearance, so on a light system its text colour
+  would have landed on RELIQUARY's near-black card at roughly 2:1.
+- Theme raw values are pinned by a test, since they persist in UserDefaults and a
+  rename would silently reset the user's chosen skin.
+
 ## 1.2.0
 
 Correctness and robustness pass. No new user-facing features.

@@ -1,24 +1,22 @@
 import AppKit
-import SwiftUI
 import RationCore
+import SwiftUI
 
 // MARK: - Shared vocabulary
 
 /// Every size is expressed relative to a text style, so the whole widget follows
-/// the system text size. Fixed 9-11pt fonts cannot be enlarged at all, which put
-/// the old build out of reach for anyone using larger text.
+/// the system text size. Fixed 9-11pt fonts cannot be enlarged at all.
 extension Font {
-    static let heroCaption = Font.system(.caption2, design: .rounded).weight(.bold)
-    static let heroTitle = Font.system(.title3, design: .rounded).weight(.bold)
-    static let heroValue = Font.system(.callout, design: .monospaced).weight(.bold)
-    static let sectionTitle = Font.system(.callout).weight(.bold)
-    static let sectionNote = Font.system(.caption2).weight(.medium)
-    static let rowLabel = Font.system(.footnote).weight(.medium)
+    static let panelName = Font.system(.callout).weight(.bold)
+    static let panelNote = Font.system(.caption2).weight(.medium)
+    static let rowLabel = Font.system(.caption).weight(.medium)
     static let rowState = Font.system(.caption2).weight(.semibold)
     static let rowValue = Font.system(.footnote, design: .monospaced).weight(.semibold)
     static let rowCaption = Font.system(.caption2)
     static let controlLabel = Font.system(.caption)
     static let fineprint = Font.system(.caption2)
+    static let consoleBody = Font.system(.caption, design: .monospaced)
+    static let consoleBar = Font.system(.caption, design: .monospaced).weight(.bold)
 }
 
 /// "62% 남음" or "사용량 없음" — one phrasing for screen readers everywhere.
@@ -26,8 +24,75 @@ func spokenRemaining(_ remaining: Double?) -> String {
     remaining.map { fmtPercent($0) + " 남음" } ?? "사용량 없음"
 }
 
-func spokenProvider(_ provider: Provider, remaining: Double?) -> String {
-    "\(provider.shortName) \(spokenRemaining(remaining))"
+/// Accent that stays legible on a dark themed card.
+///
+/// `Pressure.textColor` resolves against the SYSTEM appearance, not against the
+/// card it is drawn on. On a light system the dark-blended variant would land on
+/// a near-black themed panel at roughly 2:1. Dark surfaces ask for the
+/// light-blended variant explicitly.
+func pressureOnDark(_ pressure: Pressure) -> Color {
+    Color(nsColor: pressure.baseColor.blended(withFraction: 0.15, of: .white) ?? pressure.baseColor)
+}
+
+/// Caption colour that follows the surface rather than the system appearance.
+func captionStyle(onDark: Bool) -> AnyShapeStyle {
+    onDark ? AnyShapeStyle(Color.white.opacity(0.66)) : AnyShapeStyle(HierarchicalShapeStyle.secondary)
+}
+
+// MARK: - Panel data
+
+/// Everything one provider contributes to the popover, resolved once so all
+/// themes render the same facts from the same source.
+struct ProviderPanel: Identifiable {
+    let provider: Provider
+    let plan: String?
+    let windows: [UsageWindow]
+    let remaining: Double?
+    let sampleAge: String
+    let isStale: Bool
+    let error: String?
+
+    var id: Provider { provider }
+
+    init(usage: ProviderUsage, plan: String?) {
+        self.provider = usage.provider
+        self.plan = plan
+        self.windows = usage.windows
+        self.remaining = usage.remainingPercent
+        self.sampleAge = fmtAge(usage.sampledAt)
+        self.isStale = usage.isStale()
+        self.error = usage.error
+    }
+
+    /// Plan and freshness, joined. Never fabricates a plan it cannot detect.
+    var note: String? {
+        var parts: [String] = []
+        if let plan { parts.append(plan) }
+        if error == nil { parts.append(sampleAge + (isStale ? " · 오래됨" : "")) }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    func caption(for window: UsageWindow) -> String {
+        var value = "사용 \(fmtPercent(window.usedPercent))"
+        if let reset = fmtReset(window.resetsAt, estimate: window.resetIsEstimate) {
+            value += " · \(reset)"
+        }
+        return value
+    }
+
+    /// One spoken sentence covering every window, so no theme can hide a number
+    /// from a screen reader.
+    var spoken: String {
+        if let error { return "\(provider.title), \(error)" }
+        var parts = ["\(provider.title)"]
+        if let plan { parts.append("플랜 \(plan)") }
+        for window in windows {
+            let pressure = Pressure(remaining: window.remainingPercent)
+            parts.append("\(window.label) \(fmtPercent(window.remainingPercent)) 남음, \(pressure.word), \(caption(for: window))")
+        }
+        parts.append("표본 \(sampleAge)")
+        return parts.joined(separator: ", ")
+    }
 }
 
 // MARK: - Menu bar
@@ -35,7 +100,7 @@ func spokenProvider(_ provider: Provider, remaining: Double?) -> String {
 struct MenuBarLabel: View {
     /// The gauge is a rasterised NSImage whose outline uses labelColor. Reading
     /// colorScheme here is what makes SwiftUI rebuild it when the user switches
-    /// appearance; without the dependency the stale bitmap stays on screen.
+    /// appearance.
     @Environment(\.colorScheme) private var colorScheme
     let remaining: Double?
     let provider: Provider?
@@ -61,7 +126,7 @@ struct MenuBarLabel: View {
 
     private var accessibilityText: String {
         guard let provider else { return "\(source.label), \(spokenRemaining(remaining))" }
-        return "\(source.label), \(spokenProvider(provider, remaining: remaining))"
+        return "\(source.label), \(provider.shortName) \(spokenRemaining(remaining))"
     }
 }
 
@@ -70,15 +135,25 @@ struct MenuBarLabel: View {
 struct UsagePopover: View {
     @EnvironmentObject private var store: UsageStore
 
+    private var panels: [ProviderPanel] {
+        Provider.allCases.map {
+            ProviderPanel(usage: store.usage(for: $0), plan: store.plan(for: $0))
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            ThemeHero(theme: store.theme,
-                      codex: store.codex.remainingPercent,
-                      claude: store.claude.remainingPercent)
+            // A theme renders the whole body. Previously each theme was a
+            // decorative header stacked on one shared list, so switching theme
+            // changed nothing that mattered and repeated the same numbers.
+            switch store.theme {
+            case .original:  OriginalLayout(panels: panels)
+            case .reliquary: ReliquaryLayout(panels: panels)
+            case .halo:      HaloLayout(panels: panels)
+            case .terminal:  TerminalLayout(panels: panels)
+            case .tide:      TideLayout(panels: panels)
+            }
 
-            UsageSection(usage: store.codex, note: note(for: .codex))
-            Divider()
-            UsageSection(usage: store.claude, note: note(for: .claude))
             Divider()
 
             HStack(spacing: 10) {
@@ -90,10 +165,13 @@ struct UsagePopover: View {
                 .accessibilityLabel("메뉴바에 표시할 공급자")
 
                 Picker("스킨", selection: $store.theme) {
-                    ForEach(WidgetTheme.allCases, id: \.self) { Text($0.label).tag($0) }
+                    ForEach(WidgetTheme.allCases, id: \.self) { theme in
+                        Text(theme.label).tag(theme)
+                    }
                 }
                 .labelsHidden()
                 .pickerStyle(.menu)
+                .help(store.theme.summary)
                 .accessibilityLabel("표시 스킨")
 
                 Spacer(minLength: 0)
@@ -127,186 +205,310 @@ struct UsagePopover: View {
             EmailPanel()
         }
         .padding(14)
-        .frame(minWidth: 320, idealWidth: 340, maxWidth: 420)
+        .frame(minWidth: 330, idealWidth: 352, maxWidth: 440)
         .fixedSize(horizontal: false, vertical: true)
     }
-
-    private func note(for provider: Provider) -> String? {
-        let usage = store.usage(for: provider)
-        var parts: [String] = []
-        if let plan = store.plan(for: provider) { parts.append(plan) }
-        if usage.error == nil {
-            parts.append(fmtAge(usage.sampledAt) + (usage.isStale() ? " · 오래됨" : ""))
-        }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
 }
 
-// MARK: - Sections
+// MARK: - Shared pieces
 
-struct UsageSection: View {
-    let usage: ProviderUsage
-    let note: String?
+/// Provider name plus plan and freshness. Identical in every theme; only the
+/// typeface changes.
+struct ProviderHeader: View {
+    let panel: ProviderPanel
+    var font: Font = .panelName
+    var onDark = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(usage.provider.title)
-                    .font(.sectionTitle)
-                Spacer()
-                if let note, !note.isEmpty {
-                    Text(note)
-                        .font(.sectionNote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            if let error = usage.error {
-                Text(error)
-                    .font(.rowLabel)
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(Array(usage.windows.enumerated()), id: \.offset) { _, window in
-                    MeterRow(window: window)
-                }
+        HStack(alignment: .firstTextBaseline) {
+            Text(panel.provider.title)
+                .font(font)
+            Spacer(minLength: 6)
+            if let note = panel.note {
+                Text(note)
+                    .font(.panelNote)
+                    .foregroundStyle(captionStyle(onDark: onDark))
             }
         }
     }
 }
 
-struct MeterRow: View {
+/// Shown in place of the meters when a provider cannot be read. Says why.
+struct PanelError: View {
+    let message: String
+    var onDark = false
+
+    var body: some View {
+        Text(message)
+            .font(.rowLabel)
+            .foregroundStyle(captionStyle(onDark: onDark))
+    }
+}
+
+/// Window label, state word and remaining percent on one line.
+struct WindowHeadline: View {
     let window: UsageWindow
+    var onDark = false
+    var labelFont: Font = .rowLabel
 
     var body: some View {
         let remaining = window.remainingPercent
         let pressure = Pressure(remaining: remaining)
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(window.label)
-                    .font(.rowLabel)
-                Spacer()
-                Text(pressure.word)
-                    .font(.rowState)
-                    .foregroundStyle(Color(nsColor: pressure.textColor))
-                Text("\(fmtPercent(remaining)) 남음")
-                    .font(.rowValue)
-            }
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(window.label)
+                .font(labelFont)
+            Spacer(minLength: 4)
+            Text(pressure.word)
+                .font(.rowState)
+                .foregroundStyle(onDark ? pressureOnDark(pressure) : Color(nsColor: pressure.textColor))
+            Text("\(fmtPercent(remaining)) 남음")
+                .font(.rowValue)
+        }
+    }
+}
 
-            GeometryReader { proxy in
-                let fraction = max(0, min(remaining / 100, 1))
-                let fill = fraction > 0 ? max(proxy.size.width * fraction, 7) : 0
-                ZStack(alignment: .trailing) {
-                    Capsule().fill(Color.primary.opacity(0.12))
+// MARK: - Gauges
+
+/// Right-anchored capsule. Spending opens empty space from left to right, the
+/// same direction as the menu bar battery.
+struct HorizontalGauge: View {
+    let remaining: Double?
+    var height: CGFloat = 8
+    var onDark = false
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .trailing) {
+                Capsule().fill(onDark ? Color.white.opacity(0.14) : Color.primary.opacity(0.12))
+                if let remaining {
+                    let fraction = max(0, min(remaining / 100, 1))
                     Capsule()
-                        .fill(Color(nsColor: pressure.fillColor))
-                        .frame(width: fill)
+                        .fill(Color(nsColor: Pressure(remaining: remaining).fillColor))
+                        // Keep a sliver visible while any quota remains.
+                        .frame(width: fraction > 0 ? max(proxy.size.width * fraction, 7) : 0)
                 }
             }
-            .frame(height: 7)
-
-            Text(caption)
-                .font(.rowCaption)
-                .foregroundStyle(.secondary)
         }
-        // One element per row. Previously the label, the state word, the value
-        // and the bar were four separate elements repeating the same fact.
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(window.label)
-        .accessibilityValue("\(fmtPercent(remaining)) 남음, \(pressure.word), \(caption)")
-    }
-
-    private var caption: String {
-        var value = "사용 \(fmtPercent(window.usedPercent))"
-        if let reset = fmtReset(window.resetsAt, estimate: window.resetIsEstimate) {
-            value += " · \(reset)"
-        }
-        return value
+        .frame(height: height)
     }
 }
 
-// MARK: - Heroes
-
-struct ThemeHero: View {
-    let theme: WidgetTheme
-    let codex: Double?
-    let claude: Double?
-
-    /// Themes are decoration; the numbers are the content. Every hero carries the
-    /// same spoken summary so switching skins cannot hide data from VoiceOver.
-    private var summary: String {
-        "\(theme.label) 스킨, \(spokenProvider(.codex, remaining: codex)), \(spokenProvider(.claude, remaining: claude))"
-    }
-
-    var body: some View {
-        Group {
-            switch theme {
-            case .original:  OriginalHero(codex: codex, claude: claude)
-            case .reliquary: ReliquaryHero(codex: codex, claude: claude)
-            case .halo:      HaloHero(codex: codex, claude: claude)
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(summary)
-    }
-}
-
-struct OriginalHero: View {
-    let codex: Double?
-    let claude: Double?
-
-    var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("AI USAGE")
-                    .font(.heroCaption)
-                    .foregroundStyle(.secondary)
-                Text("사용 가능량")
-                    .font(.heroTitle)
-            }
-            Spacer()
-            ProviderValue(name: Provider.codex.badge, remaining: codex)
-            ProviderValue(name: Provider.claude.badge, remaining: claude)
-        }
-        .padding(12)
-        .background(.quaternary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-}
-
-struct ProviderValue: View {
-    let name: String
+/// RELIQUARY's vessel. Unknown quota draws no liquid at all rather than an empty
+/// vessel, which would read as "you are out".
+struct OrbGauge: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let remaining: Double?
+    let tint: Color
+    let diameter: CGFloat
+
+    private var fraction: Double { min(max((remaining ?? 0) / 100, 0), 1) }
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 2) {
-            Text(name)
-                .font(.heroCaption)
-                .foregroundStyle(.secondary)
-            Text(remaining.map(fmtPercent) ?? "—")
-                .font(.heroValue)
+        ZStack {
+            Circle()
+                .fill(Color.black.opacity(0.48))
+                .overlay {
+                    GeometryReader { proxy in
+                        VStack(spacing: 0) {
+                            Spacer(minLength: 0)
+                            LinearGradient(colors: [tint.opacity(0.96), tint.opacity(0.52)],
+                                           startPoint: .top, endPoint: .bottom)
+                                .frame(height: proxy.size.height * (remaining == nil ? 0 : fraction))
+                        }
+                        .clipShape(Circle().inset(by: 3))
+                    }
+                }
+                .overlay {
+                    Circle()
+                        .fill(RadialGradient(colors: [.white.opacity(0.30), .clear],
+                                             center: .init(x: 0.32, y: 0.22),
+                                             startRadius: 1, endRadius: 22))
+                        .padding(3)
+                        .allowsHitTesting(false)
+                }
+            Circle()
+                .stroke(AngularGradient(colors: [Color(red: 0.98, green: 0.84, blue: 0.52),
+                                                 Color(red: 0.35, green: 0.20, blue: 0.08),
+                                                 Color(red: 0.94, green: 0.70, blue: 0.30),
+                                                 Color(red: 0.98, green: 0.84, blue: 0.52)],
+                                        center: .center),
+                        lineWidth: 3)
+            Text(remaining.map { "\(Int($0))" } ?? "—")
+                .font(.system(.caption, design: .monospaced).weight(.bold))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.85), radius: 1, y: 1)
+        }
+        .frame(width: diameter, height: diameter)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.45), value: fraction)
+    }
+}
+
+/// HALO's ring. Draws no arc when the quota is unknown.
+struct RingGauge: View {
+    let remaining: Double?
+    let diameter: CGFloat
+    var lineWidth: CGFloat = 5
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(.primary.opacity(0.12), lineWidth: lineWidth)
+            if let remaining {
+                Circle()
+                    .trim(from: 0, to: max(0.02, min(remaining / 100, 1)))
+                    .stroke(Color(nsColor: Pressure(remaining: remaining).fillColor),
+                            style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+            Text(remaining.map { "\(Int($0))" } ?? "—")
+                .font(.system(.caption2, design: .monospaced).weight(.bold))
+        }
+        .frame(width: diameter, height: diameter)
+    }
+}
+
+/// TIDE's reservoir. Fills from the bottom, which is the same reading as the
+/// battery: what you see is what is left.
+struct ColumnGauge: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let remaining: Double?
+    let height: CGFloat
+    var width: CGFloat = 30
+
+    private var fraction: Double { min(max((remaining ?? 0) / 100, 0), 1) }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        return ZStack(alignment: .bottom) {
+            shape.fill(Color.primary.opacity(0.10))
+            if let remaining {
+                let fill = Color(nsColor: Pressure(remaining: remaining).fillColor)
+                GeometryReader { proxy in
+                    VStack(spacing: 0) {
+                        Spacer(minLength: 0)
+                        LinearGradient(colors: [fill.opacity(0.75), fill],
+                                       startPoint: .top, endPoint: .bottom)
+                            .frame(height: fraction > 0 ? max(proxy.size.height * fraction, 5) : 0)
+                    }
+                }
+                .clipShape(shape)
+            } else {
+                Text("—")
+                    .font(.system(.caption2, design: .monospaced).weight(.bold))
+                    .foregroundStyle(.secondary)
+                    .frame(maxHeight: .infinity)
+            }
+            shape.stroke(Color.primary.opacity(0.18), lineWidth: 1)
+        }
+        .frame(width: width, height: height)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: fraction)
+    }
+}
+
+/// TERMINAL's bar, drawn with block characters. Filled cells sit on the RIGHT so
+/// the drain direction matches every other meter in the app.
+func blockBar(remaining: Double?, cells: Int = 14) -> String {
+    guard let remaining else { return String(repeating: "·", count: cells) }
+    let clamped = min(max(remaining, 0), 100) / 100
+    var filled = Int((clamped * Double(cells)).rounded())
+    if clamped > 0 { filled = max(filled, 1) }   // never hide the last sliver
+    return String(repeating: "░", count: cells - filled) + String(repeating: "█", count: filled)
+}
+
+// MARK: - ORIGINAL
+
+/// Plain list, one horizontal meter per window. The old "AI USAGE / 사용 가능량"
+/// banner is gone: it repeated the numbers shown below it.
+struct OriginalLayout: View {
+    let panels: [ProviderPanel]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(Array(panels.enumerated()), id: \.element.id) { index, panel in
+                if index > 0 { Divider() }
+                VStack(alignment: .leading, spacing: 8) {
+                    ProviderHeader(panel: panel)
+                    if let error = panel.error {
+                        PanelError(message: error)
+                    } else {
+                        ForEach(Array(panel.windows.enumerated()), id: \.offset) { _, window in
+                            VStack(alignment: .leading, spacing: 4) {
+                                WindowHeadline(window: window)
+                                HorizontalGauge(remaining: window.remainingPercent)
+                                Text(panel.caption(for: window))
+                                    .font(.rowCaption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(panel.spoken)
+            }
         }
     }
 }
 
-struct ReliquaryHero: View {
-    let codex: Double?
-    let claude: Double?
+// MARK: - RELIQUARY
+
+/// Ornate dark card. One vessel per window, so Claude shows two and Codex one.
+struct ReliquaryLayout: View {
+    @ScaledMetric(relativeTo: .callout) private var orbDiameter: CGFloat = 46
+    let panels: [ProviderPanel]
+
+    private func tint(_ provider: Provider) -> Color {
+        provider == .codex
+            ? Color(red: 0.04, green: 0.66, blue: 0.47)
+            : Color(red: 0.86, green: 0.38, blue: 0.23)
+    }
 
     var body: some View {
-        VStack(spacing: 8) {
-            Text("RELIQUARY")
-                .font(.system(.caption2, design: .serif).weight(.bold))
-                .tracking(2)
-                .foregroundStyle(Color(red: 0.92, green: 0.76, blue: 0.42))
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
-                RelicOrb(name: "CODEX", remaining: codex,
-                         color: Color(red: 0.04, green: 0.66, blue: 0.47))
-                Spacer(minLength: 42)
-                RelicOrb(name: "CLAUDE", remaining: claude,
-                         color: Color(red: 0.86, green: 0.38, blue: 0.23))
+                Text("RELIQUARY")
+                    .font(.system(.caption2, design: .serif).weight(.bold))
+                    .tracking(2)
+                    .foregroundStyle(Color(red: 0.92, green: 0.76, blue: 0.42))
+                Spacer()
+                Text("LIMIT VIGIL")
+                    .font(.system(.caption2, design: .serif))
+                    .foregroundStyle(.white.opacity(0.5))
+            }
+
+            ForEach(Array(panels.enumerated()), id: \.element.id) { index, panel in
+                if index > 0 {
+                    Rectangle()
+                        .fill(Color(red: 0.75, green: 0.54, blue: 0.26).opacity(0.35))
+                        .frame(height: 1)
+                }
+                VStack(alignment: .leading, spacing: 7) {
+                    ProviderHeader(panel: panel,
+                                   font: .system(.footnote, design: .serif).weight(.bold),
+                                   onDark: true)
+                    if let error = panel.error {
+                        PanelError(message: error, onDark: true)
+                    } else {
+                        ForEach(Array(panel.windows.enumerated()), id: \.offset) { _, window in
+                            HStack(alignment: .center, spacing: 10) {
+                                OrbGauge(remaining: window.remainingPercent,
+                                         tint: tint(panel.provider),
+                                         diameter: orbDiameter)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    WindowHeadline(window: window, onDark: true,
+                                                   labelFont: .system(.caption, design: .serif).weight(.medium))
+                                    Text(panel.caption(for: window))
+                                        .font(.rowCaption)
+                                        .foregroundStyle(captionStyle(onDark: true))
+                                }
+                            }
+                        }
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(panel.spoken)
             }
         }
-        .padding(.horizontal, 32)
-        .padding(.vertical, 12)
+        .foregroundStyle(.white)
+        .padding(14)
         .background(
             LinearGradient(colors: [Color(red: 0.16, green: 0.08, blue: 0.06),
                                     Color(red: 0.07, green: 0.06, blue: 0.09)],
@@ -320,113 +522,185 @@ struct ReliquaryHero: View {
     }
 }
 
-struct RelicOrb: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .footnote) private var diameter: CGFloat = 62
-    let name: String
-    let remaining: Double?
-    let color: Color
+// MARK: - HALO
 
-    /// nil stays nil: an unknown quota must not be drawn as an empty vessel,
-    /// which reads as "you are out".
-    private var fraction: Double { min(max((remaining ?? 0) / 100, 0), 1) }
+/// Airy card. One ring per window.
+struct HaloLayout: View {
+    @ScaledMetric(relativeTo: .callout) private var ringDiameter: CGFloat = 42
+    let panels: [ProviderPanel]
 
     var body: some View {
-        VStack(spacing: 5) {
-            ZStack {
-                Circle()
-                    .fill(Color.black.opacity(0.48))
-                    .overlay {
-                        GeometryReader { proxy in
-                            VStack(spacing: 0) {
-                                Spacer(minLength: 0)
-                                LinearGradient(
-                                    colors: [color.opacity(0.96), color.opacity(0.52)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                                .frame(height: proxy.size.height * (remaining == nil ? 0 : fraction))
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(panels.enumerated()), id: \.element.id) { index, panel in
+                if index > 0 { Divider() }
+                VStack(alignment: .leading, spacing: 7) {
+                    ProviderHeader(panel: panel,
+                                   font: .system(.footnote, design: .rounded).weight(.bold))
+                    if let error = panel.error {
+                        PanelError(message: error)
+                    } else {
+                        ForEach(Array(panel.windows.enumerated()), id: \.offset) { _, window in
+                            HStack(alignment: .center, spacing: 10) {
+                                RingGauge(remaining: window.remainingPercent,
+                                          diameter: ringDiameter)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    WindowHeadline(window: window,
+                                                   labelFont: .system(.caption, design: .rounded).weight(.medium))
+                                    Text(panel.caption(for: window))
+                                        .font(.rowCaption)
+                                        .foregroundStyle(.secondary)
+                                }
                             }
-                            .clipShape(Circle().inset(by: 4))
                         }
                     }
-                    .overlay {
-                        Circle()
-                            .fill(
-                                RadialGradient(
-                                    colors: [.white.opacity(0.34), .clear],
-                                    center: .init(x: 0.32, y: 0.22),
-                                    startRadius: 1,
-                                    endRadius: 24
-                                )
-                            )
-                            .padding(4)
-                            .allowsHitTesting(false)
-                    }
-                Circle()
-                    .stroke(
-                        AngularGradient(
-                            colors: [Color(red: 0.98, green: 0.84, blue: 0.52),
-                                     Color(red: 0.35, green: 0.20, blue: 0.08),
-                                     Color(red: 0.94, green: 0.70, blue: 0.30),
-                                     Color(red: 0.98, green: 0.84, blue: 0.52)],
-                            center: .center
-                        ),
-                        lineWidth: 4
-                    )
-                Text(remaining.map(fmtPercent) ?? "—")
-                    .font(.system(.footnote, design: .monospaced).weight(.bold))
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.85), radius: 1, y: 1)
-            }
-            .frame(width: diameter, height: diameter)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.45), value: fraction)
-            Text(name)
-                .font(.heroCaption)
-                .foregroundStyle(.white.opacity(0.76))
-        }
-    }
-}
-
-struct HaloHero: View {
-    let codex: Double?
-    let claude: Double?
-
-    var body: some View {
-        HStack(spacing: 34) {
-            HaloRing(name: "CODEX", remaining: codex)
-            HaloRing(name: "CLAUDE", remaining: claude)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 11)
-        .background(.quaternary, in: Capsule())
-    }
-}
-
-struct HaloRing: View {
-    @ScaledMetric(relativeTo: .footnote) private var diameter: CGFloat = 54
-    let name: String
-    let remaining: Double?
-
-    var body: some View {
-        VStack(spacing: 4) {
-            ZStack {
-                Circle().stroke(.primary.opacity(0.12), lineWidth: 5)
-                if let remaining {
-                    Circle()
-                        .trim(from: 0, to: max(0.02, min(remaining / 100, 1)))
-                        .stroke(Color(nsColor: Pressure(remaining: remaining).fillColor),
-                                style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
                 }
-                Text(remaining.map(fmtPercent) ?? "—")
-                    .font(.system(.caption, design: .monospaced).weight(.bold))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(panel.spoken)
             }
-            .frame(width: diameter, height: diameter)
-            Text(name)
-                .font(.heroCaption)
-                .foregroundStyle(.secondary)
         }
+        .padding(12)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+// MARK: - TERMINAL
+
+/// Console surface, monospaced block bars. Everything aligns on a character grid,
+/// which is why the window label gets a fixed-width column.
+struct TerminalLayout: View {
+    @ScaledMetric(relativeTo: .caption) private var labelWidth: CGFloat = 74
+    let panels: [ProviderPanel]
+
+    private let ink = Color(red: 0.62, green: 0.94, blue: 0.68)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Text("ration --limits")
+                    .font(.consoleBody)
+                    .foregroundStyle(ink.opacity(0.85))
+                Spacer()
+                Text("TERMINAL")
+                    .font(.system(.caption2, design: .monospaced).weight(.bold))
+                    .foregroundStyle(.white.opacity(0.45))
+            }
+
+            ForEach(panels) { panel in
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("> \(panel.provider.shortName.lowercased())")
+                            .font(.system(.caption, design: .monospaced).weight(.bold))
+                            .foregroundStyle(ink)
+                        Spacer(minLength: 6)
+                        if let note = panel.note {
+                            Text(note)
+                                .font(.system(.caption2, design: .monospaced))
+                                .foregroundStyle(.white.opacity(0.6))
+                        }
+                    }
+
+                    if let error = panel.error {
+                        Text("  ! \(error)")
+                            .font(.consoleBody)
+                            .foregroundStyle(.white.opacity(0.72))
+                    } else {
+                        ForEach(Array(panel.windows.enumerated()), id: \.offset) { _, window in
+                            let remaining = window.remainingPercent
+                            let pressure = Pressure(remaining: remaining)
+                            VStack(alignment: .leading, spacing: 1) {
+                                HStack(spacing: 7) {
+                                    Text(window.label)
+                                        .font(.consoleBody)
+                                        .foregroundStyle(.white.opacity(0.9))
+                                        .frame(width: labelWidth, alignment: .leading)
+                                    Text(blockBar(remaining: remaining))
+                                        .font(.consoleBar)
+                                        .foregroundStyle(pressureOnDark(pressure))
+                                    Text(fmtPercent(remaining))
+                                        .font(.consoleBar)
+                                        .foregroundStyle(.white)
+                                    Text(pressure.word)
+                                        .font(.system(.caption2, design: .monospaced).weight(.semibold))
+                                        .foregroundStyle(pressureOnDark(pressure))
+                                }
+                                Text(panel.caption(for: window))
+                                    .font(.system(.caption2, design: .monospaced))
+                                    .foregroundStyle(.white.opacity(0.6))
+                                    .padding(.leading, labelWidth + 7)
+                            }
+                        }
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(panel.spoken)
+            }
+        }
+        .padding(13)
+        .background(Color(red: 0.06, green: 0.07, blue: 0.08),
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(ink.opacity(0.28), lineWidth: 1)
+        }
+    }
+}
+
+// MARK: - TIDE
+
+/// Vertical reservoirs, one per window, with the detail lines as a legend below.
+/// The columns give the comparison at a glance; the legend keeps the reset times
+/// readable instead of squeezing them under a narrow column.
+struct TideLayout: View {
+    @ScaledMetric(relativeTo: .callout) private var columnHeight: CGFloat = 58
+    let panels: [ProviderPanel]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            ForEach(Array(panels.enumerated()), id: \.element.id) { index, panel in
+                if index > 0 { Divider() }
+                VStack(alignment: .leading, spacing: 8) {
+                    ProviderHeader(panel: panel)
+
+                    if let error = panel.error {
+                        PanelError(message: error)
+                    } else {
+                        HStack(alignment: .bottom, spacing: 14) {
+                            ForEach(Array(panel.windows.enumerated()), id: \.offset) { _, window in
+                                let remaining = window.remainingPercent
+                                let pressure = Pressure(remaining: remaining)
+                                VStack(spacing: 4) {
+                                    Text(fmtPercent(remaining))
+                                        .font(.rowValue)
+                                    ColumnGauge(remaining: remaining, height: columnHeight)
+                                    Text(window.label.replacingOccurrences(of: " 한도", with: ""))
+                                        .font(.system(.caption2, design: .rounded).weight(.semibold))
+                                    Text(pressure.word)
+                                        .font(.rowState)
+                                        .foregroundStyle(Color(nsColor: pressure.textColor))
+                                }
+                            }
+                            Spacer(minLength: 0)
+                        }
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(Array(panel.windows.enumerated()), id: \.offset) { _, window in
+                                Text("\(window.label) · \(panel.caption(for: window))")
+                                    .font(.rowCaption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(panel.spoken)
+            }
+        }
+        .padding(12)
+        .background(
+            LinearGradient(colors: [Color.accentColor.opacity(0.10), Color.accentColor.opacity(0.03)],
+                           startPoint: .top, endPoint: .bottom),
+            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+        )
     }
 }
 
@@ -554,7 +828,9 @@ struct SettingsView: View {
                 ForEach(IconSource.allCases, id: \.self) { Text($0.label).tag($0) }
             }
             Picker("스킨", selection: $store.theme) {
-                ForEach(WidgetTheme.allCases, id: \.self) { Text($0.label).tag($0) }
+                ForEach(WidgetTheme.allCases, id: \.self) { theme in
+                    Text("\(theme.label) — \(theme.summary)").tag(theme)
+                }
             }
             Toggle("한도 초기화 알림", isOn: $store.localAlertsEnabled)
                 .toggleStyle(.checkbox)
@@ -579,6 +855,6 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .padding()
-        .frame(minWidth: 360)
+        .frame(minWidth: 380)
     }
 }
