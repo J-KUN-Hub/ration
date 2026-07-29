@@ -2,7 +2,22 @@
 
 ## 1.3.0
 
-Popover redesign. Same data, restructured presentation.
+Popover redesign, and support for using only one of the two providers.
+
+### Added
+
+- Per-provider visibility (`자동` / `항상 표시` / `숨김`). A provider whose local
+  data source is absent is hidden automatically, so someone who only uses Claude
+  no longer carries a permanent "no Codex sessions" error they cannot clear.
+- Sources now distinguish "the tool has never run here" from "the tool is here
+  but idle". Only the second is reported as a problem.
+- A hidden provider is excluded from alerts and from the menu bar source picker,
+  and with one provider visible the menu bar drops the provider badge.
+- A one-line notice naming anything being hidden, with a link to bring it back.
+  Auto-hiding without saying so is how a user concludes the app is broken.
+- An explanatory panel when nothing is visible at all, instead of an empty popover.
+
+### Changed
 
 ### Changed
 

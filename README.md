@@ -44,6 +44,25 @@ Values outside 0-100%, and reset times that are long past or absurdly far out,
 are rejected rather than displayed. When a provider cannot be read the widget
 shows `—`, never `0%`.
 
+## If you only use one of them
+
+Plenty of people use Codex or Claude Code but not both. A provider whose local
+data source does not exist on the machine is not shown at all, and with a single
+provider on screen the menu bar drops the `Cx` / `Cl` badge.
+
+"Not installed" and "installed but idle" are treated as different facts. The
+second one is worth reporting; the first one is not, and used to sit in the
+popover as an error line that could never be cleared.
+
+Per-provider visibility is in the provider menu at the bottom of the popover, or
+in Settings:
+
+| Setting | Behaviour |
+| --- | --- |
+| 자동 | Show when local usage data exists. The default. |
+| 항상 표시 | Show even with no data yet. Useful right after installing a tool. |
+| 숨김 | Never show, and never alert. |
+
 ## Reading the display
 
 - Gauges show what is **left**, and drain left to right.

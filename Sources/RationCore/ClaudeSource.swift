@@ -53,7 +53,11 @@ public struct ClaudeSource: Sendable {
         if let unchangedSince, let fingerprint, fingerprint == unchangedSince { return nil }
 
         guard let data = try? Data(contentsOf: url) else {
-            return Result(usage: ProviderUsage(provider: .claude, error: "Claude 데스크톱 사용량 파일 없음"),
+            // No history file means the Claude desktop app has not written usage
+            // here, which for most people means they do not use it at all.
+            return Result(usage: ProviderUsage(provider: .claude,
+                                               error: "Claude 사용 기록 없음",
+                                               sourceExists: false),
                           fingerprint: nil)
         }
         return Result(usage: Self.parse(data: data, now: now), fingerprint: fingerprint)

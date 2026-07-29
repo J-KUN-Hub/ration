@@ -122,19 +122,27 @@ public struct ProviderUsage: Sendable {
     public var creditBalance: String?
     public var sampledAt: Date?
     public var error: String?
+    /// Whether this provider's local data source exists on this machine at all.
+    ///
+    /// "The tool is not here" and "the tool is here but idle" are different facts
+    /// and used to collapse into one error line. Someone who only uses Claude was
+    /// shown a permanent "최근 Codex 세션 없음" they could never clear.
+    public var sourceExists: Bool
 
     public init(provider: Provider,
                 windows: [UsageWindow] = [],
                 detectedPlan: String? = nil,
                 creditBalance: String? = nil,
                 sampledAt: Date? = nil,
-                error: String? = nil) {
+                error: String? = nil,
+                sourceExists: Bool = true) {
         self.provider = provider
         self.windows = windows
         self.detectedPlan = detectedPlan
         self.creditBalance = creditBalance
         self.sampledAt = sampledAt
         self.error = error
+        self.sourceExists = sourceExists
     }
 
     /// Lowest remaining quota across this provider's windows, or nil when unknown.
@@ -231,6 +239,37 @@ public func codexPlanName(_ slug: String?) -> String? {
 }
 
 // MARK: - Display preferences
+
+/// Whether a provider's section appears at all.
+///
+/// Plenty of people use only one of these two tools. `auto` keeps the widget out
+/// of their way without making them configure anything: a provider whose data
+/// source is absent from the machine is simply not shown.
+public enum ProviderVisibility: String, Sendable, CaseIterable {
+    /// Show when the provider's local source exists.
+    case auto
+    /// Always show, even when the source is missing. Useful right after
+    /// installing a tool, before the first session exists.
+    case shown
+    /// Never show.
+    case hidden
+
+    public var label: String {
+        switch self {
+        case .auto:   return "자동 (설치된 경우 표시)"
+        case .shown:  return "항상 표시"
+        case .hidden: return "숨김"
+        }
+    }
+
+    public func isVisible(sourceExists: Bool) -> Bool {
+        switch self {
+        case .auto:   return sourceExists
+        case .shown:  return true
+        case .hidden: return false
+        }
+    }
+}
 
 /// Which provider the menu bar gauge should track.
 public enum IconSource: String, Sendable, CaseIterable {

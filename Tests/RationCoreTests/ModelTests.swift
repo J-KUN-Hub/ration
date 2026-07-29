@@ -173,3 +173,39 @@ final class WidgetThemeTests: XCTestCase {
         }
     }
 }
+
+final class ProviderVisibilityTests: XCTestCase {
+    /// Someone who only uses Claude should not be shown a permanent Codex error
+    /// they can never clear.
+    func testAutoHidesAProviderWithNoLocalSource() {
+        XCTAssertFalse(ProviderVisibility.auto.isVisible(sourceExists: false))
+        XCTAssertTrue(ProviderVisibility.auto.isVisible(sourceExists: true))
+    }
+
+    /// "Always show" exists for the gap right after installing a tool, before it
+    /// has written anything.
+    func testExplicitChoicesIgnoreTheSource() {
+        XCTAssertTrue(ProviderVisibility.shown.isVisible(sourceExists: false))
+        XCTAssertFalse(ProviderVisibility.hidden.isVisible(sourceExists: true))
+    }
+
+    /// Raw values persist in UserDefaults.
+    func testRawValuesArePinned() {
+        XCTAssertEqual(ProviderVisibility.allCases.map(\.rawValue), ["auto", "shown", "hidden"])
+        XCTAssertNil(ProviderVisibility(rawValue: "sometimes"))
+    }
+
+    /// An idle-but-installed provider still shows, because "no recent session" is
+    /// a real thing to report, unlike "you do not use this tool".
+    func testInstalledButIdleProviderStaysVisible() {
+        let idle = ProviderUsage(provider: .codex,
+                                 error: "최근 14일 Codex 세션 없음",
+                                 sourceExists: true)
+        XCTAssertTrue(ProviderVisibility.auto.isVisible(sourceExists: idle.sourceExists))
+        XCTAssertNil(idle.remainingPercent)
+    }
+
+    func testUsageDefaultsToSourcePresent() {
+        XCTAssertTrue(ProviderUsage(provider: .claude).sourceExists)
+    }
+}

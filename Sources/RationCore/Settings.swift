@@ -34,6 +34,17 @@ public enum Settings {
         defaults.set(choice.storedValue, forKey: "plan.\(provider.rawValue)")
     }
 
+    // MARK: Provider visibility
+
+    public static func visibility(_ provider: Provider) -> ProviderVisibility {
+        ProviderVisibility(rawValue: defaults.string(forKey: "visibility.\(provider.rawValue)") ?? "")
+            ?? .auto
+    }
+
+    public static func setVisibility(_ provider: Provider, _ visibility: ProviderVisibility) {
+        defaults.set(visibility.rawValue, forKey: "visibility.\(provider.rawValue)")
+    }
+
     // MARK: Alert channels
 
     public static var localAlertsEnabled: Bool {

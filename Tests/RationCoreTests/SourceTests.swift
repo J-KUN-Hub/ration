@@ -93,11 +93,28 @@ final class CodexSourceTests: XCTestCase {
         XCTAssertNotNil(CodexSource().parse(line: line([:]), now: now).error)
     }
 
-    func testReadReportsMissingSessionsDirectory() {
+    /// A missing sessions directory means Codex has never run here, which is a
+    /// different fact from "Codex ran but not recently".
+    func testMissingSessionsDirectoryReportsAnAbsentSource() {
         let source = CodexSource(root: URL(fileURLWithPath: "/tmp/does-not-exist-\(UUID().uuidString)"))
+        XCTAssertFalse(source.sourceExists)
         let result = source.read(now: now)
-        XCTAssertEqual(result?.usage.error, "최근 Codex 세션 없음")
+        XCTAssertEqual(result?.usage.sourceExists, false)
+        XCTAssertEqual(result?.usage.error, "Codex 사용 기록 없음")
         XCTAssertNil(result?.usage.remainingPercent)
+    }
+
+    func testEmptySessionsDirectoryReportsAnIdleSource() throws {
+        let root = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("codex-idle-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let source = CodexSource(root: root)
+        XCTAssertTrue(source.sourceExists)
+        let result = source.read(now: now)
+        XCTAssertEqual(result?.usage.sourceExists, true)
+        XCTAssertEqual(result?.usage.error, "최근 14일 Codex 세션 없음")
     }
 
     func testReadPicksTheNewestSessionAndCachesOnFingerprint() throws {
@@ -165,10 +182,18 @@ final class ClaudeSourceTests: XCTestCase {
         XCTAssertNil(usage.remainingPercent)
     }
 
-    func testMissingFileAndMalformedJSONAreReported() {
+    func testMissingFileMeansTheToolIsNotUsedHere() {
         let source = ClaudeSource(url: URL(fileURLWithPath: "/tmp/nope-\(UUID().uuidString).json"))
-        XCTAssertEqual(source.read(now: base)?.usage.error, "Claude 데스크톱 사용량 파일 없음")
-        XCTAssertNotNil(ClaudeSource.parse(data: Data("{}".utf8), now: base).error)
+        let usage = source.read(now: base)?.usage
+        XCTAssertEqual(usage?.sourceExists, false)
+        XCTAssertEqual(usage?.error, "Claude 사용 기록 없음")
+    }
+
+    /// A malformed file is a problem to report, not a sign the tool is absent.
+    func testMalformedHistoryStillCountsAsAPresentSource() {
+        let usage = ClaudeSource.parse(data: Data("{}".utf8), now: base)
+        XCTAssertNotNil(usage.error)
+        XCTAssertTrue(usage.sourceExists)
     }
 
     // MARK: estimateReset

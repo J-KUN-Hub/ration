@@ -105,6 +105,7 @@ struct MenuBarLabel: View {
     let remaining: Double?
     let provider: Provider?
     let source: IconSource
+    var showBadge = true
 
     var body: some View {
         HStack(spacing: 4) {
@@ -116,11 +117,11 @@ struct MenuBarLabel: View {
         .accessibilityLabel(accessibilityText)
     }
 
-    /// Always names the provider, including in auto mode, so a single number is
-    /// never ambiguous about whose quota it describes.
+    /// Names the provider whenever more than one is on screen, so a single number
+    /// is never ambiguous about whose quota it describes.
     private var text: String {
         guard let remaining else { return "—" }
-        guard let provider else { return fmtPercent(remaining) }
+        guard showBadge, let provider else { return fmtPercent(remaining) }
         return "\(provider.badge) \(fmtPercent(remaining))"
     }
 
@@ -135,30 +136,39 @@ struct MenuBarLabel: View {
 struct UsagePopover: View {
     @EnvironmentObject private var store: UsageStore
 
+    /// Only the providers this machine actually uses, unless the user overrode it.
     private var panels: [ProviderPanel] {
-        Provider.allCases.map {
+        store.visibleProviders.map {
             ProviderPanel(usage: store.usage(for: $0), plan: store.plan(for: $0))
         }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            // A theme renders the whole body. Previously each theme was a
-            // decorative header stacked on one shared list, so switching theme
-            // changed nothing that mattered and repeated the same numbers.
-            switch store.theme {
-            case .original:  OriginalLayout(panels: panels)
-            case .reliquary: ReliquaryLayout(panels: panels)
-            case .halo:      HaloLayout(panels: panels)
-            case .terminal:  TerminalLayout(panels: panels)
-            case .tide:      TideLayout(panels: panels)
+            if panels.isEmpty {
+                NoProvidersNotice()
+            } else {
+                // A theme renders the whole body. Previously each theme was a
+                // decorative header stacked on one shared list, so switching theme
+                // changed nothing that mattered and repeated the same numbers.
+                switch store.theme {
+                case .original:  OriginalLayout(panels: panels)
+                case .reliquary: ReliquaryLayout(panels: panels)
+                case .halo:      HaloLayout(panels: panels)
+                case .terminal:  TerminalLayout(panels: panels)
+                case .tide:      TideLayout(panels: panels)
+                }
             }
+
+            SuppressedProvidersBar()
 
             Divider()
 
             HStack(spacing: 10) {
                 Picker("메뉴바", selection: $store.source) {
-                    ForEach(IconSource.allCases, id: \.self) { Text($0.label).tag($0) }
+                    // Offering a provider you have hidden would let you point the
+                    // menu bar at something the popover refuses to show.
+                    ForEach(store.selectableSources, id: \.self) { Text($0.label).tag($0) }
                 }
                 .labelsHidden()
                 .pickerStyle(.menu)
@@ -188,7 +198,7 @@ struct UsagePopover: View {
                     .buttonStyle(.borderless)
             }
 
-            PlanMenus()
+            ProviderMenus()
 
             VStack(alignment: .leading, spacing: 4) {
                 Toggle("한도 초기화 알림", isOn: $store.localAlertsEnabled)
@@ -704,40 +714,116 @@ struct TideLayout: View {
     }
 }
 
-// MARK: - Plans
+// MARK: - Absent providers
 
-struct PlanMenus: View {
+/// Shown when nothing is visible, which happens if someone hides both providers
+/// or runs the app on a machine with neither tool installed. An empty popover
+/// with no explanation would look broken.
+struct NoProvidersNotice: View {
     @EnvironmentObject private var store: UsageStore
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("표시할 공급자가 없습니다")
+                .font(.panelName)
+            Text("Codex 또는 Claude Code를 한 번 사용하면 자동으로 나타납니다. 아래 메뉴에서 직접 표시할 수도 있습니다.")
+                .font(.rowCaption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
+/// One quiet line naming what is being kept off screen, with a way back.
+///
+/// Auto-hiding without saying so is how a user concludes the app is broken. This
+/// says what was hidden and why, in one line, and nothing at all when both
+/// providers are on screen.
+struct SuppressedProvidersBar: View {
+    @EnvironmentObject private var store: UsageStore
+
+    var body: some View {
+        let suppressed = store.suppressedProviders
+        if !suppressed.isEmpty {
+            HStack(spacing: 6) {
+                Image(systemName: "eye.slash")
+                    .imageScale(.small)
+                Text(suppressed.map(\.shortName).joined(separator: ", ") + " 숨김")
+                ForEach(suppressed, id: \.self) { provider in
+                    Button("\(provider.shortName) 표시") {
+                        store.setVisibility(provider, .shown)
+                    }
+                    .buttonStyle(.link)
+                }
+                Spacer(minLength: 0)
+            }
+            .font(.fineprint)
+            .foregroundStyle(.secondary)
+        }
+    }
+}
+
+// MARK: - Provider menus
+
+struct ProviderMenus: View {
+    var body: some View {
         HStack(spacing: 10) {
-            PlanMenu(provider: .codex, title: "Codex")
-            PlanMenu(provider: .claude, title: "Claude")
+            ForEach(Provider.allCases, id: \.self) { provider in
+                ProviderMenu(provider: provider)
+            }
             Spacer()
         }
     }
 }
 
-struct PlanMenu: View {
+/// Plan label and visibility for one provider, in one menu. Two separate rows of
+/// menus would take a third of the popover's width for settings that are touched
+/// once.
+struct ProviderMenu: View {
     @EnvironmentObject private var store: UsageStore
     let provider: Provider
-    let title: String
 
     var body: some View {
-        Menu("\(title) 플랜") {
-            let selected = Settings.plan(provider).storedValue
+        Menu(provider.shortName) {
+            let plan = Settings.plan(provider).storedValue
             let detected = store.usage(for: provider).detectedPlan
-            PlanOption(title: detected.map { "자동 감지 (\($0))" } ?? "자동 감지 (감지 불가)",
-                       value: "", selected: selected)
-            Divider()
-            ForEach(Settings.planOptions[provider] ?? [], id: \.self) { option in
-                PlanOption(title: option, value: option, selected: selected)
+
+            Section("플랜") {
+                PlanOption(title: detected.map { "자동 감지 (\($0))" } ?? "자동 감지 (감지 불가)",
+                           value: "", selected: plan)
+                ForEach(Settings.planOptions[provider] ?? [], id: \.self) { option in
+                    PlanOption(title: option, value: option, selected: plan)
+                }
+                PlanOption(title: "표시 안 함", value: "none", selected: plan)
             }
-            Divider()
-            PlanOption(title: "표시 안 함", value: "none", selected: selected)
+
+            Section("섹션 표시") {
+                let current = store.visibility(for: provider)
+                ForEach(ProviderVisibility.allCases, id: \.self) { option in
+                    Button {
+                        store.setVisibility(provider, option)
+                    } label: {
+                        HStack {
+                            Text(option == .auto ? autoLabel : option.label)
+                            if option == current { Image(systemName: "checkmark") }
+                        }
+                    }
+                }
+            }
         }
         .menuStyle(.borderlessButton)
         .font(.controlLabel)
+        .fixedSize()
+    }
+
+    /// Spells out what auto currently resolves to, so the setting is not a guess.
+    private var autoLabel: String {
+        store.usage(for: provider).sourceExists
+            ? "자동 (사용 기록 있음 · 표시 중)"
+            : "자동 (사용 기록 없음 · 숨김)"
     }
 
     @ViewBuilder
@@ -830,6 +916,21 @@ struct SettingsView: View {
             Picker("스킨", selection: $store.theme) {
                 ForEach(WidgetTheme.allCases, id: \.self) { theme in
                     Text("\(theme.label) — \(theme.summary)").tag(theme)
+                }
+            }
+            Section("공급자 표시") {
+                ForEach(Provider.allCases, id: \.self) { provider in
+                    Picker(provider.title, selection: Binding(
+                        get: { store.visibility(for: provider) },
+                        set: { store.setVisibility(provider, $0) }
+                    )) {
+                        ForEach(ProviderVisibility.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
+                    if !store.usage(for: provider).sourceExists {
+                        Text("이 Mac에 \(provider.shortName) 사용 기록이 없습니다.")
+                            .font(.fineprint)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             Toggle("한도 초기화 알림", isOn: $store.localAlertsEnabled)

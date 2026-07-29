@@ -38,10 +38,24 @@ public struct CodexSource: Sendable {
     /// - Parameter unchangedSince: fingerprint from the previous read. When the
     ///   newest candidate still matches it, `usage` is nil and the caller keeps
     ///   what it already had.
+    /// True when `~/.codex/sessions` exists, i.e. Codex has run on this machine.
+    public var sourceExists: Bool {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory) else { return false }
+        return isDirectory.boolValue
+    }
+
     public func read(now: Date = Date(), unchangedSince: Fingerprint? = nil) -> Result? {
-        let candidates = recentSessions(now: now)
+        let installed = sourceExists
+        let candidates = installed ? recentSessions(now: now) : []
         guard !candidates.isEmpty else {
-            return Result(usage: ProviderUsage(provider: .codex, error: "최근 Codex 세션 없음"), fingerprint: nil)
+            // Distinguish "Codex is not on this machine" from "Codex is here but
+            // has not run recently". Only the second one is a problem to report.
+            let message = installed
+                ? "최근 \(Int(Self.recencyWindow / 86_400))일 Codex 세션 없음"
+                : "Codex 사용 기록 없음"
+            return Result(usage: ProviderUsage(provider: .codex, error: message, sourceExists: installed),
+                          fingerprint: nil)
         }
         if let unchangedSince, let newest = candidates.first,
            newest.fingerprint == unchangedSince {

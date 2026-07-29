@@ -19,7 +19,11 @@ struct RationApp: App {
         } label: {
             MenuBarLabel(remaining: store.tracked.remaining,
                          provider: store.tracked.provider,
-                         source: store.source)
+                         source: store.source,
+                         // With one provider on screen the badge is noise: there
+                         // is nothing to disambiguate, and the menu bar is the
+                         // most expensive real estate on the machine.
+                         showBadge: store.visibleProviders.count > 1)
         }
         .menuBarExtraStyle(.window)
 
@@ -126,21 +130,50 @@ final class UsageStore: ObservableObject {
     /// Which provider the icon is speaking for, and how much it has left.
     /// In `.auto` the provider is reported too — the old build showed a bare
     /// number with no way to tell whose quota it was.
+    ///
+    /// A hidden provider is never tracked. Pointing the menu bar at a provider
+    /// you have hidden would show a permanent em dash with no visible cause.
     var tracked: (provider: Provider?, remaining: Double?) {
-        switch source {
-        case .codex:  return (.codex, codex.remainingPercent)
-        case .claude: return (.claude, claude.remainingPercent)
-        case .auto:
-            let candidates: [(Provider, Double)] = [codex, claude].compactMap { usage in
-                usage.remainingPercent.map { (usage.provider, $0) }
-            }
-            guard let tightest = candidates.min(by: { $0.1 < $1.1 }) else { return (nil, nil) }
-            return (tightest.0, tightest.1)
+        let visible = visibleProviders
+        if let pinned = source.provider, visible.contains(pinned) {
+            return (pinned, usage(for: pinned).remainingPercent)
         }
+        let candidates: [(Provider, Double)] = visible.compactMap { provider in
+            usage(for: provider).remainingPercent.map { (provider, $0) }
+        }
+        guard let tightest = candidates.min(by: { $0.1 < $1.1 }) else { return (nil, nil) }
+        return (tightest.0, tightest.1)
     }
 
     func usage(for provider: Provider) -> ProviderUsage {
         provider == .codex ? codex : claude
+    }
+
+    // MARK: Visibility
+
+    /// Bumped whenever visibility changes, to republish the views.
+    @Published private(set) var visibilityRevision = 0
+
+    func visibility(for provider: Provider) -> ProviderVisibility {
+        Settings.visibility(provider)
+    }
+
+    func setVisibility(_ provider: Provider, _ visibility: ProviderVisibility) {
+        Settings.setVisibility(provider, visibility)
+        visibilityRevision += 1
+    }
+
+    /// Providers whose section should be rendered.
+    var visibleProviders: [Provider] {
+        Provider.allCases.filter {
+            Settings.visibility($0).isVisible(sourceExists: usage(for: $0).sourceExists)
+        }
+    }
+
+    /// Providers being kept out of sight, so the UI can offer to bring them back
+    /// instead of hiding the option along with the section.
+    var suppressedProviders: [Provider] {
+        Provider.allCases.filter { !visibleProviders.contains($0) }
     }
 
     func plan(for provider: Provider) -> String? {
@@ -194,7 +227,9 @@ final class UsageStore: ObservableObject {
     // MARK: Alerts
 
     private func syncAlerts() {
-        let events = AlertEvent.events(from: [codex, claude])
+        // Hidden means out of sight and out of earshot. Alerting about a provider
+        // whose section you removed would be unexplainable from the UI.
+        let events = AlertEvent.events(from: visibleProviders.map { usage(for: $0) })
         AlertCenter.shared.update(events: events, config: .init(
             localEnabled: localAlertsEnabled,
             telegramEnabled: telegramEnabled,
@@ -216,9 +251,18 @@ final class UsageStore: ObservableObject {
         }
     }
 
-    /// Windows the widget is currently watching, newest deadline first.
+    /// Windows the widget is currently watching, nearest deadline first.
     var scheduledEvents: [AlertEvent] {
-        AlertEvent.events(from: [codex, claude])
+        AlertEvent.events(from: visibleProviders.map { usage(for: $0) })
+    }
+
+    /// Menu bar choices that can actually be honoured right now.
+    var selectableSources: [IconSource] {
+        let visible = visibleProviders
+        return IconSource.allCases.filter { source in
+            guard let provider = source.provider else { return visible.count > 1 }
+            return visible.contains(provider)
+        }
     }
 
     // MARK: Channel actions
