@@ -113,6 +113,37 @@ percentage, reset state, and freshness. Themes change presentation, not facts.
 | **TERMINAL** | Dense monospace styling inspired by command-line tools. |
 | **TIDE** | A cooler, fluid presentation with calmer spacing and colour. |
 
+### Theme gallery
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <strong>ORIGINAL</strong><br><br>
+      <img src="docs/theme-original.png" alt="Ration ORIGINAL theme with Codex weekly and Claude five-hour and weekly gauges" width="320">
+    </td>
+    <td align="center" width="50%">
+      <strong>RELIQUARY</strong><br><br>
+      <img src="docs/theme-reliquary.png" alt="Ration RELIQUARY theme with brass-framed circular gauges" width="320">
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <strong>HALO</strong><br><br>
+      <img src="docs/theme-halo.png" alt="Ration HALO theme with luminous circular quota rings" width="320">
+    </td>
+    <td align="center" width="50%">
+      <strong>TERMINAL</strong><br><br>
+      <img src="docs/theme-terminal.png" alt="Ration TERMINAL theme with monospace command-line gauges" width="320">
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2">
+      <strong>TIDE</strong><br><br>
+      <img src="docs/theme-tide.png" alt="Ration TIDE theme with vertical reservoir gauges" width="320">
+    </td>
+  </tr>
+</table>
+
 ## Build and install
 
 ### Requirements

@@ -1,27 +1,28 @@
 # Documentation assets
 
-The top-level README uses the following web asset:
+The top-level English and Korean READMEs use these web assets:
 
 | File | Purpose |
 | --- | --- |
 | `assets/ration-icon.png` | 384px PNG generated from `Resources/Ration.icns` for the README hero. |
+| `theme-original.png` | Live popover using the ORIGINAL theme. |
+| `theme-reliquary.png` | Live popover using the RELIQUARY theme. |
+| `theme-halo.png` | Live popover using the HALO theme. |
+| `theme-terminal.png` | Live popover using the TERMINAL theme. |
+| `theme-tide.png` | Live popover using the TIDE theme. |
 
-## Screenshot plan
+## Screenshot handling
 
-When screenshots are ready, place them in this directory with these exact names:
+The theme images preserve their original Retina PNG dimensions and are displayed
+at 320px wide in a two-column README gallery. The translucent popover background
+was blurred before publication, and the images were checked for visible email
+addresses, access tokens, and other direct account identifiers.
 
-| File | What it shows |
-| --- | --- |
-| `menubar.png` | The status bar item only. Crop tightly around the gauge and percentage. |
-| `theme-original.png` | Popover, ORIGINAL theme. |
-| `theme-terminal.png` | Popover, TERMINAL theme. |
-| `theme-halo.png` | Popover, HALO theme. |
-| `theme-reliquary.png` | Popover, RELIQUARY theme. |
-| `theme-tide.png` | Popover, TIDE theme. |
+For future replacements, capture with `Cmd+Shift+4`, or press `Cmd+Shift+4` and
+then Space to retain the popover shadow. Showing both providers gives the clearest
+overview. Keep the theme order ORIGINAL, RELIQUARY, HALO, TERMINAL, TIDE so the
+English and Korean galleries stay aligned.
 
-Capture with `Cmd+Shift+4`, or press `Cmd+Shift+4` and then Space to capture the
-popover with its shadow. Showing both providers gives the clearest overview.
-
-Avoid a desktop background with recognisable content behind the translucent
-popover, and check that no plan label or account detail you want to keep private
-is visible.
+Before publishing a replacement, avoid a desktop background with recognisable
+content behind the translucent popover and check every account, plan, timestamp,
+and notification field for information you do not want to make public.

@@ -107,6 +107,37 @@ Ration에는 계정 시스템, 분석 도구, 공급자 API 키가 없습니다.
 | **TERMINAL** | 명령줄 도구에서 영감을 받은 밀도 높은 고정폭 스타일입니다. |
 | **TIDE** | 차분한 간격과 색을 사용한 시원하고 유동적인 구성입니다. |
 
+### 테마 갤러리
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <strong>ORIGINAL</strong><br><br>
+      <img src="docs/theme-original.png" alt="Codex 주간 한도와 Claude 5시간·주간 한도를 표시하는 Ration ORIGINAL 테마" width="320">
+    </td>
+    <td align="center" width="50%">
+      <strong>RELIQUARY</strong><br><br>
+      <img src="docs/theme-reliquary.png" alt="황동 프레임 원형 게이지를 사용하는 Ration RELIQUARY 테마" width="320">
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <strong>HALO</strong><br><br>
+      <img src="docs/theme-halo.png" alt="빛나는 원형 한도 링을 사용하는 Ration HALO 테마" width="320">
+    </td>
+    <td align="center" width="50%">
+      <strong>TERMINAL</strong><br><br>
+      <img src="docs/theme-terminal.png" alt="고정폭 명령줄 게이지를 사용하는 Ration TERMINAL 테마" width="320">
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2">
+      <strong>TIDE</strong><br><br>
+      <img src="docs/theme-tide.png" alt="세로형 저장량 게이지를 사용하는 Ration TIDE 테마" width="320">
+    </td>
+  </tr>
+</table>
+
 ## 빌드와 설치
 
 ### 요구 사항
