@@ -3,9 +3,9 @@
 //
 //   swift Scripts/make-icon.swift
 //
-// Every size is drawn from scratch rather than downscaled from one 1024px master.
-// A 16pt icon that was resampled turns the battery into grey mush; drawn directly,
-// the stroke stays one crisp pixel and the fill stays readable.
+// Every size is drawn from scratch rather than downscaled from one 1024px
+// master. Small icons use fewer effects and pixel-aligned strokes so the two
+// quota rings and the R monogram remain legible at 16px.
 import AppKit
 
 let sizes: [(pixels: Int, name: String)] = [
@@ -16,23 +16,105 @@ let sizes: [(pixels: Int, name: String)] = [
     (512, "icon_512x512"), (1024, "icon_512x512@2x"),
 ]
 
-/// Quota green, matching `Pressure.plenty` in the app.
-let fillTop = NSColor(srgbRed: 0.298, green: 0.851, blue: 0.416, alpha: 1)
-let fillBottom = NSColor(srgbRed: 0.153, green: 0.706, blue: 0.302, alpha: 1)
-let plateTop = NSColor(srgbRed: 0.169, green: 0.184, blue: 0.204, alpha: 1)
-let plateBottom = NSColor(srgbRed: 0.075, green: 0.082, blue: 0.094, alpha: 1)
+// Concrete sRGB colors are intentional. Dynamic catalog colors can resolve to
+// transparent when AppKit renders into an offscreen bitmap.
+let plateTop = NSColor(srgbRed: 0.995, green: 0.998, blue: 1.000, alpha: 1)
+let plateBottom = NSColor(srgbRed: 0.885, green: 0.915, blue: 0.948, alpha: 1)
+let plateEdge = NSColor(srgbRed: 0.380, green: 0.440, blue: 0.515, alpha: 1)
+let trackColor = NSColor(srgbRed: 0.500, green: 0.555, blue: 0.625, alpha: 1)
+let ink = NSColor(srgbRed: 0.060, green: 0.085, blue: 0.120, alpha: 1)
+let pearlWash = NSColor(srgbRed: 0.425, green: 0.790, blue: 0.950, alpha: 1)
+let emerald = NSColor(srgbRed: 0.055, green: 0.775, blue: 0.455, alpha: 1)
+let emeraldBright = NSColor(srgbRed: 0.430, green: 1.000, blue: 0.700, alpha: 1)
+let coral = NSColor(srgbRed: 0.985, green: 0.325, blue: 0.245, alpha: 1)
+let coralBright = NSColor(srgbRed: 1.000, green: 0.690, blue: 0.560, alpha: 1)
 
-/// The gauge shows a little over half full. A full battery would say nothing about
-/// what the app is for, and an empty one would look like an error.
-let remaining: CGFloat = 0.58
+private func progressPath(center: NSPoint,
+                          radius: CGFloat,
+                          startAngle: CGFloat,
+                          progress: CGFloat) -> NSBezierPath {
+    let path = NSBezierPath()
+    path.appendArc(withCenter: center,
+                   radius: radius,
+                   startAngle: startAngle,
+                   endAngle: startAngle - progress * 360,
+                   clockwise: true)
+    path.lineCapStyle = .round
+    path.lineJoinStyle = .round
+    return path
+}
+
+private func point(center: NSPoint, radius: CGFloat, angle: CGFloat) -> NSPoint {
+    let radians = angle * .pi / 180
+    return NSPoint(x: center.x + cos(radians) * radius,
+                   y: center.y + sin(radians) * radius)
+}
+
+private func drawMeter(center: NSPoint,
+                       radius: CGFloat,
+                       width: CGFloat,
+                       startAngle: CGFloat,
+                       progress: CGFloat,
+                       color: NSColor,
+                       brightColor: NSColor,
+                       detailed: Bool) {
+    let circle = NSBezierPath(ovalIn: NSRect(x: center.x - radius,
+                                             y: center.y - radius,
+                                             width: radius * 2,
+                                             height: radius * 2))
+    circle.lineWidth = width
+    trackColor.withAlphaComponent(detailed ? 0.30 : 0.46).setStroke()
+    circle.stroke()
+
+    let path = progressPath(center: center,
+                            radius: radius,
+                            startAngle: startAngle,
+                            progress: progress)
+
+    if detailed {
+        path.lineWidth = width * 1.75
+        color.withAlphaComponent(0.07).setStroke()
+        path.stroke()
+
+        path.lineWidth = width * 1.30
+        color.withAlphaComponent(0.12).setStroke()
+        path.stroke()
+    }
+
+    path.lineWidth = width
+    color.setStroke()
+    path.stroke()
+
+    // A narrow highlight gives the meters a polished enamel edge without
+    // adding detail that disappears at Finder's small icon sizes.
+    if detailed {
+        path.lineWidth = max(1, width * 0.20)
+        brightColor.withAlphaComponent(0.58).setStroke()
+        path.stroke()
+
+        let endAngle = startAngle - progress * 360
+        let end = point(center: center, radius: radius, angle: endAngle)
+        let dotRadius = width * 0.18
+        let dot = NSBezierPath(ovalIn: NSRect(x: end.x - dotRadius,
+                                              y: end.y - dotRadius,
+                                              width: dotRadius * 2,
+                                              height: dotRadius * 2))
+        NSColor(white: 1, alpha: 0.94).setFill()
+        dot.fill()
+    }
+}
 
 func drawIcon(pixels: Int) -> NSBitmapImageRep {
     let rep = NSBitmapImageRep(bitmapDataPlanes: nil,
-                               pixelsWide: pixels, pixelsHigh: pixels,
-                               bitsPerSample: 8, samplesPerPixel: 4,
-                               hasAlpha: true, isPlanar: false,
+                               pixelsWide: pixels,
+                               pixelsHigh: pixels,
+                               bitsPerSample: 8,
+                               samplesPerPixel: 4,
+                               hasAlpha: true,
+                               isPlanar: false,
                                colorSpaceName: .deviceRGB,
-                               bytesPerRow: 0, bitsPerPixel: 0)!
+                               bytesPerRow: 0,
+                               bitsPerPixel: 0)!
     rep.size = NSSize(width: pixels, height: pixels)
 
     NSGraphicsContext.saveGraphicsState()
@@ -42,64 +124,171 @@ func drawIcon(pixels: Int) -> NSBitmapImageRep {
     context.shouldAntialias = true
 
     let side = CGFloat(pixels)
-    // macOS app icons leave a margin; the artwork does not run to the edge.
-    let plateInset = side * 0.06
-    let plate = NSRect(x: plateInset, y: plateInset,
-                       width: side - plateInset * 2, height: side - plateInset * 2)
-    let plateRadius = plate.width * 0.2237   // Big Sur squircle approximation
-    let platePath = NSBezierPath(roundedRect: plate, xRadius: plateRadius, yRadius: plateRadius)
+    // NSBitmapImageRep does not promise zero-filled backing memory. Clear it so
+    // transparent margins cannot inherit random RGB/alpha pixels at 16px.
+    context.cgContext.clear(CGRect(x: 0, y: 0, width: side, height: side))
+    let tiny = pixels <= 32
+    let detailed = pixels >= 64
+    let center = NSPoint(x: side / 2, y: side / 2)
 
-    NSGradient(starting: plateTop, ending: plateBottom)?.draw(in: platePath, angle: -90)
+    // White pearl macOS plate. Tiny plates are pixel-aligned so their pale edge
+    // remains defined against both light and dark Finder backgrounds.
+    let plateInset = tiny ? (side * 0.0625).rounded() : side * 0.055
+    let plate = NSRect(x: plateInset,
+                       y: plateInset,
+                       width: side - plateInset * 2,
+                       height: side - plateInset * 2)
+    let plateRadius = tiny ? (plate.width * 0.2237).rounded() : plate.width * 0.2237
+    let platePath = NSBezierPath(roundedRect: plate,
+                                 xRadius: plateRadius,
+                                 yRadius: plateRadius)
 
-    // Hairline top highlight, the way system icons catch light.
     NSGraphicsContext.saveGraphicsState()
-    platePath.setClip()
-    let sheen = NSBezierPath(ovalIn: NSRect(x: plate.minX - plate.width * 0.2,
-                                            y: plate.midY,
-                                            width: plate.width * 1.4,
-                                            height: plate.height * 0.9))
-    NSColor(white: 1, alpha: 0.05).setFill()
-    sheen.fill()
+    if detailed {
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.27)
+        shadow.shadowBlurRadius = side * 0.050
+        shadow.shadowOffset = NSSize(width: 0, height: -side * 0.024)
+        shadow.set()
+    }
+    if tiny {
+        context.shouldAntialias = false
+    }
+    NSGradient(starting: plateTop, ending: plateBottom)?.draw(in: platePath, angle: -90)
+    context.shouldAntialias = true
     NSGraphicsContext.restoreGraphicsState()
 
-    // Battery body, horizontally centred with room for the nub on the right.
-    let bodyWidth = plate.width * 0.60
-    let bodyHeight = bodyWidth * 0.50
-    let nubWidth = bodyWidth * 0.075
-    let groupWidth = bodyWidth + nubWidth * 1.9
-    let body = NSRect(x: plate.midX - groupWidth / 2,
-                      y: plate.midY - bodyHeight / 2,
-                      width: bodyWidth, height: bodyHeight)
-    // Strictly proportional. An earlier formula mixed a per-16px term with a
-    // percentage and produced a 76px wall at 1024px, which swallowed the interior
-    // and left the fill as a sliver.
-    let stroke = max(1, (side * 0.022).rounded())
-    let bodyRadius = bodyHeight * 0.28
+    // A cool-grey keyline keeps the white tile visible on a white desktop.
+    if tiny {
+        context.shouldAntialias = false
+    }
+    platePath.lineWidth = max(1, (side * 0.0035).rounded())
+    plateEdge.withAlphaComponent(tiny ? 0.56 : 0.34).setStroke()
+    platePath.stroke()
+    context.shouldAntialias = true
 
-    NSColor(white: 1, alpha: 0.92).setStroke()
-    let bodyPath = NSBezierPath(roundedRect: body.insetBy(dx: stroke / 2, dy: stroke / 2),
-                                xRadius: bodyRadius, yRadius: bodyRadius)
-    bodyPath.lineWidth = stroke
-    bodyPath.stroke()
+    NSGraphicsContext.saveGraphicsState()
+    platePath.setClip()
 
-    let nub = NSBezierPath(roundedRect: NSRect(x: body.maxX + nubWidth * 0.55,
-                                               y: plate.midY - bodyHeight * 0.16,
-                                               width: nubWidth * 1.3,
-                                               height: bodyHeight * 0.32),
-                           xRadius: nubWidth * 0.4, yRadius: nubWidth * 0.4)
-    NSColor(white: 1, alpha: 0.92).setFill()
-    nub.fill()
+    // Restrained blue-white ambient light adds depth while keeping the plate
+    // overwhelmingly white; provider colors stay confined to the two meters.
+    if detailed {
+        let haloRect = NSRect(x: side * 0.04,
+                              y: side * 0.27,
+                              width: side * 0.88,
+                              height: side * 0.78)
+        NSGradient(colors: [pearlWash.withAlphaComponent(0.12),
+                            pearlWash.withAlphaComponent(0)])?
+            .draw(in: haloRect,
+                  relativeCenterPosition: NSPoint(x: -0.20, y: 0.14))
 
-    // Fill pinned to the right: consumption opens empty space left to right, the
-    // same reading as the menu bar gauge.
-    let padding = stroke * 1.6
-    let track = body.insetBy(dx: padding, dy: padding)
-    let fillWidth = track.width * remaining
-    let fillRect = NSRect(x: track.maxX - fillWidth, y: track.minY,
-                          width: fillWidth, height: track.height)
-    let fillRadius = min(fillRect.height * 0.3, fillRect.width / 2)
-    let fillPath = NSBezierPath(roundedRect: fillRect, xRadius: fillRadius, yRadius: fillRadius)
-    NSGradient(starting: fillTop, ending: fillBottom)?.draw(in: fillPath, angle: -90)
+        let sheen = NSBezierPath(ovalIn: NSRect(x: plate.minX - plate.width * 0.16,
+                                                y: plate.midY + plate.height * 0.03,
+                                                width: plate.width * 1.20,
+                                                height: plate.height * 0.70))
+        NSColor(white: 1, alpha: 0.32).setFill()
+        sheen.fill()
+    }
+
+    NSGraphicsContext.restoreGraphicsState()
+
+    // Two independent quota windows: emerald for Codex, coral for Claude. Their
+    // different start points create a subtle clockwise flow around the monogram.
+    let outerWidth = max(1, (side * 0.056).rounded())
+    let innerWidth = max(1, (side * 0.048).rounded())
+    drawMeter(center: center,
+              radius: side * 0.308,
+              width: outerWidth,
+              startAngle: 104,
+              progress: 0.62,
+              color: emerald,
+              brightColor: emeraldBright,
+              detailed: detailed)
+    drawMeter(center: center,
+              radius: side * 0.218,
+              width: innerWidth,
+              startAngle: 74,
+              progress: 0.78,
+              color: coral,
+              brightColor: coralBright,
+              detailed: detailed)
+
+    // Raised pearl medallion and dark ink reverse the previous dark-centre mark.
+    let medallionRadius = side * (tiny ? 0.148 : 0.142)
+    let medallionRect = NSRect(x: center.x - medallionRadius,
+                               y: center.y - medallionRadius,
+                               width: medallionRadius * 2,
+                               height: medallionRadius * 2)
+    let medallion = NSBezierPath(ovalIn: medallionRect)
+
+    NSGraphicsContext.saveGraphicsState()
+    if detailed {
+        let medallionShadow = NSShadow()
+        medallionShadow.shadowColor = NSColor.black.withAlphaComponent(0.16)
+        medallionShadow.shadowBlurRadius = side * 0.018
+        medallionShadow.shadowOffset = NSSize(width: 0, height: -side * 0.008)
+        medallionShadow.set()
+    }
+    NSGradient(starting: NSColor(white: 1.000, alpha: 1),
+               ending: NSColor(srgbRed: 0.900, green: 0.925, blue: 0.950, alpha: 1))?
+        .draw(in: medallion, angle: -90)
+    NSGraphicsContext.restoreGraphicsState()
+
+    medallion.lineWidth = max(1, (side * 0.008).rounded())
+    plateEdge.withAlphaComponent(detailed ? 0.36 : 0.58).setStroke()
+    medallion.stroke()
+
+    if pixels == 16 {
+        // A hand-tuned 4×5 dark glyph survives at native size better than a
+        // resampled font. Top-to-bottom: ###., #..#, ###., #.#., #..#.
+        let rows = ["1110", "1001", "1110", "1010", "1001"]
+        let originX = (center.x - 2).rounded()
+        let originY = (center.y - 2.5).rounded()
+        context.shouldAntialias = false
+        ink.setFill()
+        for (rowIndex, row) in rows.enumerated() {
+            for (columnIndex, value) in row.enumerated() where value == "1" {
+                NSRect(x: originX + CGFloat(columnIndex),
+                       y: originY + CGFloat(rows.count - rowIndex - 1),
+                       width: 1,
+                       height: 1).fill()
+            }
+        }
+        context.shouldAntialias = true
+    } else {
+        let fontSize = side * (tiny ? 0.300 : 0.245)
+        let systemFont = NSFont.systemFont(ofSize: fontSize, weight: .black)
+        let roundedDescriptor = systemFont.fontDescriptor.withDesign(.rounded)
+            ?? systemFont.fontDescriptor
+        let roundedFont = NSFont(descriptor: roundedDescriptor, size: fontSize) ?? systemFont
+
+        let glyphShadow = NSShadow()
+        glyphShadow.shadowColor = detailed ? NSColor.black.withAlphaComponent(0.16) : .clear
+        glyphShadow.shadowBlurRadius = detailed ? side * 0.007 : 0
+        glyphShadow.shadowOffset = NSSize(width: 0, height: -side * 0.003)
+
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: roundedFont,
+            .foregroundColor: ink,
+            .shadow: glyphShadow,
+            .kern: -side * 0.010,
+        ]
+        let glyph = NSAttributedString(string: "R", attributes: attributes)
+        let glyphSize = glyph.size()
+        glyph.draw(at: NSPoint(x: center.x - glyphSize.width / 2 - side * 0.003,
+                               y: center.y - glyphSize.height / 2 + side * 0.009))
+    }
+
+    // Fine white inner rim creates a ceramic bevel at larger sizes.
+    if detailed {
+        let rim = NSBezierPath(roundedRect: plate.insetBy(dx: side * 0.010,
+                                                          dy: side * 0.010),
+                               xRadius: plateRadius * 0.96,
+                               yRadius: plateRadius * 0.96)
+        rim.lineWidth = max(1, side * 0.002)
+        NSColor(white: 1, alpha: 0.82).setStroke()
+        rim.stroke()
+    }
 
     NSGraphicsContext.restoreGraphicsState()
     return rep
@@ -129,6 +318,7 @@ guard iconutil.terminationStatus == 0 else {
     FileHandle.standardError.write(Data("iconutil failed\n".utf8))
     exit(1)
 }
+
 // The iconset is an intermediate; only the .icns is needed by the bundle.
 try? FileManager.default.removeItem(at: iconset)
 print("wrote \(icns.path)")

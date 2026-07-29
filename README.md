@@ -1,118 +1,218 @@
-# Ration
+<p align="center">
+  <img src="docs/assets/ration-icon.png" width="156" alt="Ration app icon">
+</p>
 
-macOS menu-bar app showing how much Codex and Claude subscription quota you have
-left. Reads two local files, keeps no credentials, and sends nothing unless you
-switch on an optional alert channel.
+<h1 align="center">Ration</h1>
 
-Requires macOS 13 or later.
+<p align="center">
+  <strong>A local-first macOS menu bar for your Codex and Claude allowance.</strong><br>
+  See what is left, when it resets, and nothing more than you need.
+</p>
 
-A ration is a fixed allowance for a fixed period. That is exactly what a 5-hour
-or weekly usage window is, and it is deliberately not a token counter: token and
-API cost accounting is a different question that this app stays out of.
+<p align="center">
+  <a href="https://github.com/J-KUN-Hub/ration/actions/workflows/build.yml"><img src="https://github.com/J-KUN-Hub/ration/actions/workflows/build.yml/badge.svg" alt="Build status"></a>
+  <img src="https://img.shields.io/badge/macOS-13%2B-111827?logo=apple&logoColor=white" alt="macOS 13 or later">
+  <img src="https://img.shields.io/badge/Swift-6.0-F05138?logo=swift&logoColor=white" alt="Swift 6">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-16a34a" alt="MIT license"></a>
+</p>
 
-## Build and install
+<p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#build-and-install">Install</a> ·
+  <a href="#privacy-by-default">Privacy</a> ·
+  <a href="#development">Development</a>
+</p>
 
-```sh
-swift build -c release
-swift test
-./Scripts/build-app.sh
-cp -R .build/Ration.app /Applications/
-open /Applications/Ration.app
-```
+---
 
-There is no Dock icon and no application menu: this is an `LSUIElement` app, so it
-lives entirely in the menu bar. Quit from the 종료 button in the popover.
+Ration shows the subscription usage windows already reported on your Mac by
+**Codex** and **Claude**. It is not a token counter, billing dashboard, or usage
+forecast. A ration is a fixed allowance for a fixed period; that is exactly what
+a 5-hour, weekly, or provider-defined usage window represents.
 
-Use the app bundle rather than `swift run`. Notifications and start-at-login both
-need a bundle identifier and silently do nothing without one.
+Ration has no account system, no analytics, and no provider API keys. It reads
+local usage records and stays offline unless you explicitly enable Telegram or
+Mail alerts.
 
-The icon is generated, not hand-drawn:
+> Ration is an independent open-source project and is not affiliated with
+> OpenAI or Anthropic.
 
-```sh
-swift Scripts/make-icon.swift    # writes Resources/Ration.icns
-```
+## Features
 
-Each size is drawn at its own resolution rather than downscaled from one master,
-so the 16pt icon stays legible instead of turning into grey mush.
-
-## Layout
-
-| Target | Contains |
+| | |
 | --- | --- |
-| `RationCore` | Parsing, validation, reset estimation, alert scheduling. Unit tested. |
-| `Ration` | SwiftUI menu-bar shell. No logic. |
+| **Your allowance at a glance** | Remaining percentages and reset times live in the menu bar, without a Dock icon or permanent window. |
+| **Honest provider data** | Ration renders every window the provider reports instead of inventing fixed limits or showing missing data as `0%`. |
+| **One provider or both** | Providers with no local source are hidden automatically. You can also force one to show or hide it completely. |
+| **Five visual themes** | ORIGINAL, RELIQUARY, HALO, TERMINAL, and TIDE present the same facts with different visual treatments. |
+| **Optional reset alerts** | Choose local notifications, Telegram, macOS Mail, or no alerts at all. |
+| **Local-first and lightweight** | Files are checked once a minute; unchanged files are not parsed again. There are no third-party Swift dependencies. |
 
-## Data sources
+## What you see
 
-- **Codex** — `~/.codex/sessions/**/*.jsonl`. The newest rollout holding a
-  `rate_limits` object is read backwards from EOF, so a 70 MB session file costs
-  a few kilobytes of I/O. Windows are labelled from their own `window_minutes`;
-  nothing assumes a 5-hour or weekly window exists, because OpenAI has changed
-  them before.
-- **Claude** — `~/Library/Application Support/Claude/plan-usage-history.json`,
-  which the desktop app appends to every ~5 minutes. Chosen over the statusLine
-  hook, which only renders in the terminal TUI.
+- Gauges show what is **left** and drain from left to right.
+- Every window includes a percentage and a word (`여유`, `주의`, or `부족`), so
+  state is never communicated by colour alone.
+- `약` marks a reset time estimated from local history rather than reported by
+  the provider.
+- `오래됨` means the source has not changed for more than 15 minutes. Codex data
+  normally changes only while Codex is being used.
+- Missing or invalid values appear as `—`, never as a misleading zero.
 
-Both files are polled once a minute, but a poll that finds an unchanged
-modification time does no parsing at all.
+The menu bar stays compact when only one provider is active. When both are
+visible, `Cx` and `Cl` identify each provider without expanding the status item
+into a dashboard.
 
-Values outside 0-100%, and reset times that are long past or absurdly far out,
-are rejected rather than displayed. When a provider cannot be read the widget
-shows `—`, never `0%`.
-
-## If you only use one of them
-
-Plenty of people use Codex or Claude Code but not both. A provider whose local
-data source does not exist on the machine is not shown at all, and with a single
-provider on screen the menu bar drops the `Cx` / `Cl` badge.
-
-"Not installed" and "installed but idle" are treated as different facts. The
-second one is worth reporting; the first one is not, and used to sit in the
-popover as an error line that could never be cleared.
-
-Per-provider visibility is in the provider menu at the bottom of the popover, or
-in Settings:
+## Provider visibility
 
 | Setting | Behaviour |
 | --- | --- |
-| 자동 | Show when local usage data exists. The default. |
-| 항상 표시 | Show even with no data yet. Useful right after installing a tool. |
-| 숨김 | Never show, and never alert. |
+| `자동` | Show the provider when its local usage source exists. This is the default. |
+| `항상 표시` | Keep it visible even before usage data appears. |
+| `숨김` | Never display the provider and never send its alerts. |
 
-## Reading the display
+Visibility can be changed from the provider menu in the popover or from
+Settings.
 
-- Gauges show what is **left**, and drain left to right.
-- Every window carries a number and a word (`여유` / `주의` / `부족`), so state is
-  never conveyed by colour alone.
-- `약` in front of a reset time means the time was derived from local history
-  rather than reported by the provider. Only Claude times are estimates; Claude's
-  history carries no reset timestamp.
-- `오래됨` means the source file has not been updated in more than 15 minutes.
-  Codex data only refreshes when you actually use Codex.
+## Themes
+
+Every theme displays the same provider windows, plan information, remaining
+percentage, reset state, and freshness. Themes change presentation, not facts.
+
+| Theme | Character |
+| --- | --- |
+| **ORIGINAL** | Clean, compact, and close to the native macOS visual language. |
+| **RELIQUARY** | Ornamental framing with a warm, high-contrast treatment. |
+| **HALO** | Atmospheric rings and soft light around the quota state. |
+| **TERMINAL** | Dense monospace styling inspired by command-line tools. |
+| **TIDE** | A cooler, fluid presentation with calmer spacing and colour. |
+
+## Build and install
+
+### Requirements
+
+- macOS 13 Ventura or later
+- Swift 6 toolchain (`swift --version`)
+- Xcode Command Line Tools
+- Codex and/or Claude local usage data on the same macOS account
+
+### From source
+
+```sh
+git clone https://github.com/J-KUN-Hub/ration.git
+cd ration
+
+./Scripts/build-app.sh
+ditto .build/Ration.app /Applications/Ration.app
+open /Applications/Ration.app
+```
+
+The build script compiles a release binary, generates the icon when necessary,
+creates `.build/Ration.app`, applies a code signature, and verifies the bundle.
+It uses an ad-hoc signature by default. Public binary distribution still requires
+a Developer ID signature and Apple notarization.
+
+Ration is an `LSUIElement` app. It intentionally has no Dock icon or application
+menu; after launch, look for its gauge in the macOS menu bar. Quit with `종료` in
+the popover.
+
+Run the app bundle rather than `swift run`. Notifications and start-at-login
+need a stable bundle identifier and do not work correctly from an unbundled
+executable.
+
+### Start at login
+
+Open Settings inside Ration and enable start at login. The switch reflects the
+actual macOS login-item state through `SMAppService`; it is not a cached
+preference.
+
+## Local data sources
+
+Ration reads only the quota records needed to draw the interface.
+
+| Provider | Local source | Behaviour |
+| --- | --- | --- |
+| **Codex** | `~/.codex/sessions/**/*.jsonl` | Finds the newest rollout containing `rate_limits` and scans backwards from EOF. Window labels come from each record's own `window_minutes`. |
+| **Claude** | `~/Library/Application Support/Claude/plan-usage-history.json` | Reads the local plan history. Because the file has no reset timestamp, reset times are clearly marked as estimates when they can be derived safely. |
+
+Values outside `0...100%` and reset timestamps that are implausibly old or far
+in the future are rejected. A missing source, an idle provider, and malformed
+data are treated as different states.
 
 ## Alerts
 
-Reset alerts are keyed by window length, not by label, so a provider renaming or
-resizing a window cannot silently disable them. Each reset notifies once per
-channel; a ledger of delivered alerts survives relaunch.
+Alerts are keyed by provider and window length rather than display text, so a
+renamed window does not silently lose its notification. Each reset is delivered
+at most once per enabled channel.
 
-- **Local notifications** — toggle 한도 초기화 알림. Needs notification permission;
-  if permission is denied the widget says so instead of pretending.
-- **Telegram** — paste a BotFather token, send `/start` to your bot, then 연결.
-  The token goes to the Keychain only. 해제 removes it.
-- **Email** — sends through the account already configured in macOS Mail. You
-  must enter the recipient; there is no default.
+| Channel | Notes |
+| --- | --- |
+| **Local notification** | Scheduled with macOS. Ration reports denied notification permission instead of pretending alerts are active. |
+| **Telegram** | Paste a BotFather token, send `/start` to the bot, then choose `연결`. The token is stored only in Keychain; `해제` removes it. |
+| **Mail** | Sends through the account already configured in macOS Mail. There is no pre-filled recipient. |
 
-Telegram and email fire from an in-process timer, so they only work while the
-widget is running. A sleeping Mac delivers nothing. Local notifications stay
-scheduled with the system but still cannot wake a sleeping Mac.
+Telegram and Mail delivery require Ration to be running. A sleeping Mac cannot
+be woken by the app. Local notifications remain scheduled with the system, but
+they also cannot guarantee delivery while the Mac is asleep.
 
-## Privacy and security
+## Privacy by default
 
-See [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md). Short version: the
-widget reads one line out of your session files and ignores everything else in
-them.
+Ration does not include analytics, telemetry, advertising, cloud sync, or an
+account system.
+
+- Provider files are opened read-only.
+- Prompts and conversation content are not collected or transmitted.
+- Preferences are stored in `UserDefaults`.
+- An optional Telegram token is stored in macOS Keychain.
+- Network communication happens only for an alert channel you enable.
+- Mail is sent through your existing local macOS Mail configuration.
+
+Read the complete [Privacy Policy](PRIVACY.md) and
+[Security Policy](SECURITY.md).
+
+## Deliberate non-features
+
+Ration intentionally does **not**:
+
+- estimate burn rate or predict when you will run out;
+- count tokens or calculate API cost;
+- invent a percentage for tools that do not expose a total quota;
+- upload local provider records to a service;
+- promise remote alert delivery while the Mac is asleep.
+
+The goal is a small, trustworthy view of facts already available on your Mac.
+
+## Development
+
+```sh
+swift build
+swift test
+swift build -c release
+./Scripts/build-app.sh
+```
+
+Generate the app icon independently with:
+
+```sh
+swift Scripts/make-icon.swift
+```
+
+Each icon size is drawn directly rather than downscaled from a single master, so
+the dual gauges and `R` remain legible at 16px.
+
+### Project layout
+
+| Target or path | Responsibility |
+| --- | --- |
+| `Sources/RationCore` | Parsing, validation, formatting, reset estimation, alert scheduling, and other testable logic. |
+| `Sources/Ration` | SwiftUI/AppKit menu-bar shell and system integrations. |
+| `Tests/RationCoreTests` | Unit and pixel-level gauge coverage. |
+| `Scripts/build-app.sh` | Release build, bundle assembly, icon inclusion, signing, and verification. |
+| `Scripts/make-icon.swift` | Procedural multi-resolution app-icon renderer. |
+
+Contributions and reproducible bug reports are welcome. For security issues,
+follow [SECURITY.md](SECURITY.md) instead of opening a public issue.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Ration is available under the [MIT License](LICENSE).
