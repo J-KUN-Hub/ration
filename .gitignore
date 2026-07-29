@@ -1,0 +1,43 @@
+## Swift / SwiftPM
+.build/
+.swiftpm/
+Package.resolved
+*.o
+*.dSYM/
+
+## Built app bundles
+*.app/
+
+## Xcode
+*.xcodeproj/
+*.xcworkspace/
+*.xcuserstate
+xcuserdata/
+DerivedData/
+
+## macOS
+.DS_Store
+
+## Secrets and local state — never commit
+.env
+.env.*
+*.pem
+*.p12
+*.mobileprovision
+*.provisionprofile
+secrets.json
+keychain-export*
+
+## Local provider data. These hold prompts, project paths and account state.
+plan-usage-history.json
+*.jsonl
+sessions/
+
+## Local notes. Contains machine-specific paths, so it stays off the remote.
+HANDOFF.md
+
+## Scratch
+/tmp/
+*.log
+*.bak
+*~

@@ -1,0 +1,53 @@
+name: build
+on:
+  push:
+  pull_request:
+
+jobs:
+  swift:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build (release)
+        run: swift build -c release
+
+      - name: Test
+        run: swift test
+
+      # The package already uses Swift 6 language mode. Assert it explicitly so a
+      # future dependency cannot quietly relax concurrency checking.
+      - name: Strict concurrency check
+        run: |
+          swift build -Xswiftc -strict-concurrency=complete \
+                      -Xswiftc -warnings-as-errors
+
+      - name: Package Ration.app
+        run: ./Scripts/build-app.sh
+
+      # Fails the build if a token, private key or personal address is committed.
+      - name: Secret scan
+        run: |
+          set -e
+          pattern='[0-9]{8,10}:[A-Za-z0-9_-]{30,}|BEGIN [A-Z ]*PRIVATE KEY|xox[baprs]-|sk-[A-Za-z0-9]{20,}'
+          if git grep -nEI "$pattern" -- . ':!.github/workflows/build.yml'; then
+            echo "::error::possible secret committed"; exit 1
+          fi
+          if git grep -nEI '[A-Za-z0-9._%+-]+@(gmail|naver|kakao|outlook|hotmail|yahoo)\.[a-z.]+' \
+              -- . ':!.github/workflows/build.yml'; then
+            echo "::error::personal email address committed"; exit 1
+          fi
+
+  # RationNotch lives beside this package as a local experiment and is not part
+  # of this repository. Built only when it happens to be checked out alongside.
+  notch:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build notch panel if present
+        run: |
+          if [ -d ../RationNotch ]; then
+            swift build -c release --package-path ../RationNotch
+          else
+            echo "RationNotch not part of this repository; skipping"
+          fi
