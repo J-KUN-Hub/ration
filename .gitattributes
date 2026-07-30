@@ -1,0 +1,2 @@
+# Keep Visual Studio solution files native on Windows while normalizing Git diffs.
+*.sln text eol=crlf

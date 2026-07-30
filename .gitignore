@@ -7,6 +7,16 @@ Package.resolved
 
 ## Built app bundles
 *.app/
+# Git can match the rule above case-insensitively; keep the WPF project trackable.
+!Windows/Ration.Windows.App/
+!Windows/Ration.Windows.App/**
+
+## .NET / Windows
+# These come after the WPF exception so generated files stay ignored.
+**/bin/
+**/obj/
+Windows/artifacts/
+*.user
 
 ## Xcode
 *.xcodeproj/

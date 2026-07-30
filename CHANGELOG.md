@@ -1,5 +1,41 @@
 # Changelog
 
+## Windows 0.1.0 Preview
+
+Initial native Windows development preview, published separately from the stable
+macOS release.
+
+### Added
+
+- A separate .NET 8/WPF implementation under `Windows/`, with a notification-area
+  gauge, click popup, 60-second refresh, provider visibility, pinned or automatic
+  tray selection, five theme palettes, local reset notifications, and per-user
+  startup registration.
+- Windows Codex and Claude local-history discovery and parsing, including the same
+  post-boundary `확인 대기` reconciliation used by the macOS app.
+- Self-contained `win-x64` and `win-arm64` packaging through `Windows/build.ps1`,
+  a pinned .NET 8.0.423 SDK, Windows CI, and English/Korean Windows documentation.
+
+### Fixed
+
+- Kept already-armed local reset timers alive through their final minute, rebased
+  timers after clock changes, and suppressed canceled or superseded callbacks.
+- Made Codex reverse scanning skip prompt text that merely mentions
+  `rate_limits` and continue to the latest structurally valid provider record.
+- Preserved the last Claude snapshot and retried after transient read failures,
+  and guaranteed forced resume/time-change refreshes run after an active poll.
+- Prevented the macOS `*.app/` ignore rule from excluding the case-insensitive
+  `Ration.Windows.App` WPF source directory while keeping build output ignored.
+
+### Preview limitations
+
+- The x64 and Arm64 executables are unsigned and may trigger Windows SmartScreen.
+- The archives were cross-built and structurally validated on macOS, but the app
+  has not been launched on a physical or virtual Windows machine. WPF, tray,
+  startup, notifications, suspend/resume, and clock-change behavior therefore
+  remain runtime-unverified on Windows.
+- Telegram and email alerts remain macOS-only for this preview.
+
 ## 1.3.1
 
 Claude estimated-reset reconciliation now distinguishes a predicted boundary from

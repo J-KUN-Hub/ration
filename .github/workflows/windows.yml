@@ -1,0 +1,39 @@
+name: windows
+
+on:
+  push:
+    paths:
+      - "Windows/**"
+      - "global.json"
+      - ".github/workflows/windows.yml"
+  pull_request:
+    paths:
+      - "Windows/**"
+      - "global.json"
+      - ".github/workflows/windows.yml"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [win-x64, win-arm64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up .NET 8.0.423
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.423
+
+      - name: Build and package ${{ matrix.runtime }}
+        shell: pwsh
+        run: ./Windows/build.ps1 -Runtime ${{ matrix.runtime }} -Configuration Release
+
+      - name: Upload Windows preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ration-${{ matrix.runtime }}-preview
+          path: Windows/artifacts/${{ matrix.runtime }}/Ration-${{ matrix.runtime }}.zip
+          if-no-files-found: error

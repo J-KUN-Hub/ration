@@ -9,20 +9,22 @@
 </p>
 
 <p align="center">
-  <strong>Codex와 Claude 사용 가능량을 보여주는 로컬 우선 macOS 메뉴 막대 앱.</strong><br>
+  <strong>Codex와 Claude 사용 가능량을 보여주는 로컬 우선 macOS 메뉴 막대·Windows 시스템 트레이 앱.</strong><br>
   얼마나 남았고 언제 초기화되는지, 필요한 정보만 확인하세요.
 </p>
 
 <p align="center">
   <a href="https://github.com/J-KUN-Hub/ration/releases/latest"><img src="https://img.shields.io/github/v/release/J-KUN-Hub/ration?display_name=tag" alt="최신 릴리스"></a>
-  <a href="https://github.com/J-KUN-Hub/ration/actions/workflows/build.yml"><img src="https://github.com/J-KUN-Hub/ration/actions/workflows/build.yml/badge.svg" alt="빌드 상태"></a>
+  <a href="https://github.com/J-KUN-Hub/ration/actions/workflows/build.yml"><img src="https://github.com/J-KUN-Hub/ration/actions/workflows/build.yml/badge.svg" alt="macOS 빌드 상태"></a>
+  <a href="https://github.com/J-KUN-Hub/ration/actions/workflows/windows.yml"><img src="https://github.com/J-KUN-Hub/ration/actions/workflows/windows.yml/badge.svg" alt="Windows 빌드 상태"></a>
   <img src="https://img.shields.io/badge/macOS-13%2B-111827?logo=apple&logoColor=white" alt="macOS 13 이상">
-  <img src="https://img.shields.io/badge/Swift-6.0-F05138?logo=swift&logoColor=white" alt="Swift 6">
+  <img src="https://img.shields.io/badge/Windows-10%2B_preview-0078D4?logo=windows&logoColor=white" alt="Windows 10 이상 프리뷰">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-16a34a" alt="MIT 라이선스"></a>
 </p>
 
 <p align="center">
   <a href="#다운로드">다운로드</a> ·
+  <a href="Windows/README.ko.md">Windows</a> ·
   <a href="#주요-기능">주요 기능</a> ·
   <a href="#빌드와-설치">빌드</a> ·
   <a href="#개인정보-보호가-기본">개인정보 보호</a> ·
@@ -31,20 +33,21 @@
 
 ---
 
-Ration은 **Codex**와 **Claude**가 Mac에 이미 기록한 구독 사용량 윈도우를
+Ration은 **Codex**와 **Claude**가 로컬에 이미 기록한 구독 사용량 윈도우를
 표시합니다. 토큰 카운터나 결제 대시보드, 사용량 예측 도구가 아닙니다.
 Ration이라는 이름은 일정 기간에 정해진 몫을 뜻하며, 5시간·주간 또는
 공급자가 정의한 사용량 윈도우가 바로 그 의미에 해당합니다.
 
 Ration에는 계정 시스템, 분석 도구, 공급자 API 키가 없습니다. 로컬 사용량
-기록을 읽으며, 사용자가 Telegram 또는 Mail 알림을 직접 활성화하지 않는 한
-오프라인으로 동작합니다.
+기록을 읽으며, macOS에서 사용자가 Telegram 또는 Mail 알림을 직접 활성화하지
+않는 한 오프라인으로 동작합니다.
 
 > Ration은 독립적인 오픈 소스 프로젝트이며 OpenAI 또는 Anthropic과 제휴하거나
 > 이들의 공식 지원을 받는 제품이 아닙니다.
 
 ## 다운로드
 
+현재 안정 GitHub Release는 **macOS 전용**입니다.
 [GitHub Releases](https://github.com/J-KUN-Hub/ration/releases/latest)에서
 `Ration-1.3.1-macOS-arm64.zip`을 다운로드하세요.
 
@@ -59,6 +62,22 @@ Ration에는 계정 시스템, 분석 도구, 공급자 API 키가 없습니다.
 > 인증서가 없어 Apple 공증을 받지 못했으므로 최초 실행 시 Gatekeeper 경고가
 > 표시됩니다. Gatekeeper 예외를 허용하고 싶지 않다면 아래 절차로 직접 빌드하세요.
 > Intel Mac 사용자도 소스에서 직접 빌드해야 합니다.
+
+### Windows 0.1.0 프리뷰
+
+별도
+[Windows 0.1.0 Preview](https://github.com/J-KUN-Hub/ration/releases/tag/windows-v0.1.0-preview)
+사전 릴리스에서 `Ration-win-x64.zip` 또는 `Ration-win-arm64.zip`을 다운로드할 수
+있습니다. 네이티브 .NET 8/WPF 시스템 트레이 앱으로 핵심 사용량 표시, 정직한
+Claude 초기화 확인 대기, 자동 갱신, 설정, 자동 실행, 테마, 로컬 알림을 포함합니다.
+
+> **Windows 실기 실행 미검증:** self-contained 압축 파일은 macOS에서 교차 빌드하고
+> 구조적으로 검증했지만 실제 또는 가상 Windows 환경에서 앱을 실행하지 못했습니다.
+> 실행 파일도 서명되지 않아 SmartScreen 경고가 나타날 수 있습니다. 초기 프리뷰로
+> 사용하고 Windows 전용 문제를 발견하면 알려주세요.
+
+요구 사항, 데이터 경로, 설치 방법은
+[Windows 안내](Windows/README.ko.md)를 참고하세요.
 
 ## 주요 기능
 
@@ -256,6 +275,8 @@ swift Scripts/make-icon.swift
 | `Tests/RationCoreTests` | 단위 테스트와 픽셀 단위 게이지 테스트입니다. |
 | `Scripts/build-app.sh` | 릴리스 빌드, 번들 조립, 아이콘 포함, 서명 및 검증을 담당합니다. |
 | `Scripts/make-icon.swift` | 여러 해상도의 앱 아이콘을 절차적으로 렌더링합니다. |
+| [`Windows/`](Windows/README.ko.md) | Core·App 프로젝트를 포함한 네이티브 .NET 8/WPF 시스템 트레이 프리뷰입니다. |
+| `Windows/build.ps1` | self-contained Windows x64/Arm64 게시, ZIP 생성, SHA-256 출력을 담당합니다. |
 
 기여와 재현 가능한 버그 보고를 환영합니다. 보안 문제는 공개 이슈 대신
 [SECURITY.md](SECURITY.md)의 절차를 따라주세요.

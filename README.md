@@ -9,20 +9,22 @@
 </p>
 
 <p align="center">
-  <strong>A local-first macOS menu bar for your Codex and Claude allowance.</strong><br>
+  <strong>A local-first macOS menu bar and Windows system tray for your Codex and Claude allowance.</strong><br>
   See what is left, when it resets, and nothing more than you need.
 </p>
 
 <p align="center">
   <a href="https://github.com/J-KUN-Hub/ration/releases/latest"><img src="https://img.shields.io/github/v/release/J-KUN-Hub/ration?display_name=tag" alt="Latest release"></a>
-  <a href="https://github.com/J-KUN-Hub/ration/actions/workflows/build.yml"><img src="https://github.com/J-KUN-Hub/ration/actions/workflows/build.yml/badge.svg" alt="Build status"></a>
+  <a href="https://github.com/J-KUN-Hub/ration/actions/workflows/build.yml"><img src="https://github.com/J-KUN-Hub/ration/actions/workflows/build.yml/badge.svg" alt="macOS build status"></a>
+  <a href="https://github.com/J-KUN-Hub/ration/actions/workflows/windows.yml"><img src="https://github.com/J-KUN-Hub/ration/actions/workflows/windows.yml/badge.svg" alt="Windows build status"></a>
   <img src="https://img.shields.io/badge/macOS-13%2B-111827?logo=apple&logoColor=white" alt="macOS 13 or later">
-  <img src="https://img.shields.io/badge/Swift-6.0-F05138?logo=swift&logoColor=white" alt="Swift 6">
+  <img src="https://img.shields.io/badge/Windows-10%2B_preview-0078D4?logo=windows&logoColor=white" alt="Windows 10 or later preview">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-16a34a" alt="MIT license"></a>
 </p>
 
 <p align="center">
   <a href="#download">Download</a> ·
+  <a href="Windows/README.md">Windows</a> ·
   <a href="#features">Features</a> ·
   <a href="#build-and-install">Build</a> ·
   <a href="#privacy-by-default">Privacy</a> ·
@@ -31,22 +33,23 @@
 
 ---
 
-Ration shows the subscription usage windows already reported on your Mac by
+Ration shows the subscription usage windows already reported locally by
 **Codex** and **Claude**. It is not a token counter, billing dashboard, or usage
 forecast. A ration is a fixed allowance for a fixed period; that is exactly what
 a 5-hour, weekly, or provider-defined usage window represents.
 
 Ration has no account system, no analytics, and no provider API keys. It reads
 local usage records and stays offline unless you explicitly enable Telegram or
-Mail alerts.
+Mail alerts on macOS.
 
 > Ration is an independent open-source project and is not affiliated with
 > OpenAI or Anthropic.
 
 ## Download
 
-Get the current build from [GitHub Releases](https://github.com/J-KUN-Hub/ration/releases/latest)
-and download `Ration-1.3.1-macOS-arm64.zip`.
+The current stable GitHub Release is **macOS-only**. Get it from
+[GitHub Releases](https://github.com/J-KUN-Hub/ration/releases/latest) and download
+`Ration-1.3.1-macOS-arm64.zip`.
 
 1. Unzip the archive and move `Ration.app` to `/Applications`.
 2. On first launch, Control-click `Ration.app` in Finder and choose **Open**.
@@ -62,6 +65,23 @@ and download `Ration-1.3.1-macOS-arm64.zip`.
 > Gatekeeper will therefore warn on first launch. If you prefer not to override
 > Gatekeeper, build Ration from source below. Intel Mac users must also build
 > from source.
+
+### Windows 0.1.0 preview
+
+Download `Ration-win-x64.zip` or `Ration-win-arm64.zip` from the separate
+[Windows 0.1.0 Preview](https://github.com/J-KUN-Hub/ration/releases/tag/windows-v0.1.0-preview)
+prerelease. The native .NET 8/WPF tray app includes the core usage display,
+honest Claude reset-confirmation state, automatic refresh, settings, startup,
+themes, and local alerts.
+
+> **Windows runtime not verified:** these self-contained archives were
+> cross-built and structurally validated on macOS, but the app has not been
+> launched on a physical or virtual Windows machine. The executables are also
+> unsigned, so SmartScreen may warn. Treat this as an early preview and report
+> Windows-specific problems.
+
+See the [Windows guide](Windows/README.md) for requirements, data paths, and
+installation details.
 
 ## Features
 
@@ -266,6 +286,8 @@ the dual gauges and `R` remain legible at 16px.
 | `Tests/RationCoreTests` | Unit and pixel-level gauge coverage. |
 | `Scripts/build-app.sh` | Release build, bundle assembly, icon inclusion, signing, and verification. |
 | `Scripts/make-icon.swift` | Procedural multi-resolution app-icon renderer. |
+| [`Windows/`](Windows/README.md) | Native .NET 8/WPF system-tray preview, including its Core and App projects. |
+| `Windows/build.ps1` | Self-contained Windows x64/Arm64 publishing, ZIP creation, and SHA-256 output. |
 
 Contributions and reproducible bug reports are welcome. For security issues,
 follow [SECURITY.md](SECURITY.md) instead of opening a public issue.
