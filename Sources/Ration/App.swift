@@ -22,6 +22,7 @@ struct RationApp: App {
             MenuBarLabel(remaining: store.tracked.remaining,
                          provider: store.tracked.provider,
                          source: store.source,
+                         awaitingResetConfirmation: store.tracked.awaitingResetConfirmation,
                          // With one provider on screen the badge is noise: there
                          // is nothing to disambiguate, and the menu bar is the
                          // most expensive real estate on the machine.
@@ -149,16 +150,31 @@ final class UsageStore: ObservableObject {
     ///
     /// A hidden provider is never tracked. Pointing the menu bar at a provider
     /// you have hidden would show a permanent em dash with no visible cause.
-    var tracked: (provider: Provider?, remaining: Double?) {
+    var tracked: (provider: Provider?, remaining: Double?, awaitingResetConfirmation: Bool) {
         let visible = visibleProviders
         if let pinned = source.provider, visible.contains(pinned) {
-            return (pinned, usage(for: pinned).remainingPercent)
+            let usage = usage(for: pinned)
+            return (pinned,
+                    usage.remainingPercent,
+                    usage.windows.contains { $0.awaitingResetConfirmation })
         }
+
+        // Unknown because an estimated reset is awaiting confirmation is more
+        // urgent than any known percentage. Dropping nil candidates here would
+        // make auto mode switch to a healthy provider and conceal the rollover.
+        if let pending = visible.first(where: { provider in
+            usage(for: provider).windows.contains { $0.awaitingResetConfirmation }
+        }) {
+            return (pending, nil, true)
+        }
+
         let candidates: [(Provider, Double)] = visible.compactMap { provider in
             usage(for: provider).remainingPercent.map { (provider, $0) }
         }
-        guard let tightest = candidates.min(by: { $0.1 < $1.1 }) else { return (nil, nil) }
-        return (tightest.0, tightest.1)
+        guard let tightest = candidates.min(by: { $0.1 < $1.1 }) else {
+            return (nil, nil, false)
+        }
+        return (tightest.0, tightest.1, false)
     }
 
     func usage(for provider: Provider) -> ProviderUsage {
@@ -211,6 +227,7 @@ final class UsageStore: ObservableObject {
         guard refreshTask == nil else { return }
         isRefreshing = true
 
+        let now = Date()
         let codexSource = self.codexSource
         let claudeSource = self.claudeSource
         let codexPrint = force ? nil : codexFingerprint
@@ -218,10 +235,10 @@ final class UsageStore: ObservableObject {
 
         refreshTask = Task { [weak self] in
             async let codexRead = Task.detached(priority: .utility) {
-                codexSource.read(unchangedSince: codexPrint)
+                codexSource.read(now: now, unchangedSince: codexPrint)
             }.value
             async let claudeRead = Task.detached(priority: .utility) {
-                claudeSource.read(unchangedSince: claudePrint)
+                claudeSource.read(now: now, unchangedSince: claudePrint)
             }.value
             let (codexResult, claudeResult) = await (codexRead, claudeRead)
 
@@ -231,8 +248,13 @@ final class UsageStore: ObservableObject {
                 self.codexFingerprint = codexResult.fingerprint
             }
             if let claudeResult {
-                self.claude = claudeResult.usage
+                self.claude = claudeResult.usage.reconcilingElapsedEstimatedResets(now: now)
                 self.claudeFingerprint = claudeResult.fingerprint
+            } else {
+                // The file may be byte-for-byte unchanged while an estimated
+                // reset boundary passes. Reconcile on every 60-second poll so a
+                // stale pre-reset 0% becomes confirmation-pending on time.
+                self.claude = self.claude.reconcilingElapsedEstimatedResets(now: now)
             }
             self.isRefreshing = false
             self.refreshTask = nil

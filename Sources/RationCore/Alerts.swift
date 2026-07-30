@@ -25,9 +25,15 @@ public struct AlertEvent: Sendable, Hashable, Identifiable {
         "\(provider.rawValue).\(windowKey).\(Int(resetsAt.timeIntervalSince1970))"
     }
 
-    public var title: String { "\(provider.shortName) \(label) 초기화" }
+    public var title: String {
+        isEstimate
+            ? "\(provider.shortName) \(label) 예상 초기화 시각 도달"
+            : "\(provider.shortName) \(label) 초기화"
+    }
     public var body: String {
-        isEstimate ? "사용 가능량이 새로 열렸을 것으로 보입니다. (추정 시각)" : "사용 가능량이 새로 열렸습니다."
+        isEstimate
+            ? "추정한 초기화 시각이 지났습니다. 실제 사용 가능량은 사용률 하락이 기록될 때 확인됩니다."
+            : "사용 가능량이 새로 열렸습니다."
     }
 
     /// Windows closer than this are not worth a scheduled alert.
@@ -211,7 +217,7 @@ public final class AlertCenter {
                         break
                     }
                     try await TelegramBot.send(token: token, chatID: chatID,
-                                               text: "🔔 \(event.title)")
+                                               text: "🔔 \(event.title)\n\(event.body)")
                 case .email:
                     try await MailSender.send(to: recipient, subject: event.title, body: event.body)
                 case .local:

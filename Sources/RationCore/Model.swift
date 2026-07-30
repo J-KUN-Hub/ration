@@ -95,16 +95,30 @@ public struct UsageWindow: Sendable, Hashable {
     /// True when resetsAt was derived from sample history rather than reported by
     /// the provider. Shown with "약" so an estimate never poses as a fact.
     public var resetIsEstimate: Bool
+    /// The estimated reset boundary passed without a real counter drop. The raw
+    /// percentage remains available as a historical fact, but a newer timestamp
+    /// repeating that value does not confirm a new window.
+    public var awaitingResetConfirmation: Bool
 
-    public init(kind: WindowKind, usedPercent: Double, resetsAt: Date? = nil, resetIsEstimate: Bool = false) {
+    public init(kind: WindowKind,
+                usedPercent: Double,
+                resetsAt: Date? = nil,
+                resetIsEstimate: Bool = false,
+                awaitingResetConfirmation: Bool = false) {
         self.kind = kind
         self.usedPercent = usedPercent
         self.resetsAt = resetsAt
         self.resetIsEstimate = resetIsEstimate
+        self.awaitingResetConfirmation = awaitingResetConfirmation
     }
 
     public var label: String { kind.label }
     public var remainingPercent: Double { min(100, max(0, 100 - usedPercent)) }
+    /// Current display value. A stale pre-reset sample is neither 0% nor 100%:
+    /// the honest answer is unknown until a post-reset sample arrives.
+    public var displayRemainingPercent: Double? {
+        awaitingResetConfirmation ? nil : remainingPercent
+    }
 }
 
 // MARK: - Snapshot
@@ -145,10 +159,32 @@ public struct ProviderUsage: Sendable {
         self.sourceExists = sourceExists
     }
 
-    /// Lowest remaining quota across this provider's windows, or nil when unknown.
-    /// nil is a first-class answer here: the UI shows "—", not "0%".
+    /// Lowest current quota across this provider's windows, or nil when any
+    /// window is awaiting confirmation. Picking another window would hide the
+    /// fact that one of the provider's limits is currently unknown.
     public var remainingPercent: Double? {
-        windows.map(\.remainingPercent).min()
+        guard !windows.isEmpty else { return nil }
+        let values = windows.compactMap(\.displayRemainingPercent)
+        guard values.count == windows.count else { return nil }
+        return values.min()
+    }
+
+    /// Moves elapsed Claude estimates into an explicit confirmation-pending
+    /// state. This is deliberately time-derived so a 60-second poll can update
+    /// the UI even when the underlying file fingerprint has not changed.
+    public func reconcilingElapsedEstimatedResets(now: Date = Date()) -> ProviderUsage {
+        guard provider == .claude else { return self }
+        var result = self
+        result.windows = windows.map { window in
+            var reconciled = window
+            reconciled.awaitingResetConfirmation = false
+            guard window.resetIsEstimate,
+                  let reset = window.resetsAt,
+                  reset <= now else { return reconciled }
+            reconciled.awaitingResetConfirmation = true
+            return reconciled
+        }
+        return result
     }
 
     public func isStale(now: Date = Date()) -> Bool {

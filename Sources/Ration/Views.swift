@@ -76,10 +76,16 @@ struct ProviderPanel: Identifiable {
     /// percentage, "사용 44%" is just its complement restated in fewer pixels than
     /// it costs, and it pushed the reset time onto a second line.
     func resetCaption(for window: UsageWindow) -> String {
-        fmtReset(window.resetsAt, estimate: window.resetIsEstimate) ?? "초기화 시각 미제공"
+        if window.awaitingResetConfirmation {
+            return "예상 초기화 시각 경과 · 사용률 하락 확인 대기"
+        }
+        return fmtReset(window.resetsAt, estimate: window.resetIsEstimate) ?? "초기화 시각 미제공"
     }
 
     func caption(for window: UsageWindow) -> String {
+        if window.awaitingResetConfirmation {
+            return "마지막 확인 사용 \(fmtPercent(window.usedPercent)) · 예상 초기화 시각 경과 · 사용률 하락 확인 대기"
+        }
         var value = "사용 \(fmtPercent(window.usedPercent))"
         if let reset = fmtReset(window.resetsAt, estimate: window.resetIsEstimate) {
             value += " · \(reset)"
@@ -94,8 +100,13 @@ struct ProviderPanel: Identifiable {
         var parts = ["\(provider.title)"]
         if let plan { parts.append("플랜 \(plan)") }
         for window in windows {
-            let pressure = Pressure(remaining: window.remainingPercent)
-            parts.append("\(window.label) \(fmtPercent(window.remainingPercent)) 남음, \(pressure.word), \(caption(for: window))")
+            if window.awaitingResetConfirmation {
+                parts.append("\(window.label), 확인 대기, 예상 초기화 시각 경과, 마지막 확인 \(fmtPercent(window.remainingPercent)) 남음")
+            } else {
+                let remaining = window.remainingPercent
+                let pressure = Pressure(remaining: remaining)
+                parts.append("\(window.label) \(fmtPercent(remaining)) 남음, \(pressure.word), \(caption(for: window))")
+            }
         }
         parts.append("표본 \(sampleAge)")
         return parts.joined(separator: ", ")
@@ -112,6 +123,7 @@ struct MenuBarLabel: View {
     let remaining: Double?
     let provider: Provider?
     let source: IconSource
+    let awaitingResetConfirmation: Bool
     var showBadge = true
 
     var body: some View {
@@ -133,8 +145,9 @@ struct MenuBarLabel: View {
     }
 
     private var accessibilityText: String {
-        guard let provider else { return "\(source.label), \(spokenRemaining(remaining))" }
-        return "\(source.label), \(provider.shortName) \(spokenRemaining(remaining))"
+        let value = awaitingResetConfirmation ? "초기화 확인 대기" : spokenRemaining(remaining)
+        guard let provider else { return "\(source.label), \(value)" }
+        return "\(source.label), \(provider.shortName) \(value)"
     }
 }
 
@@ -277,17 +290,24 @@ struct WindowHeadline: View {
     var labelFont: Font = .rowLabel
 
     var body: some View {
-        let remaining = window.remainingPercent
-        let pressure = Pressure(remaining: remaining)
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(window.label)
                 .font(labelFont)
             Spacer(minLength: 4)
-            Text(pressure.word)
-                .font(.rowState)
-                .foregroundStyle(onDark ? pressureOnDark(pressure) : Color(nsColor: pressure.textColor))
-            Text("\(fmtPercent(remaining)) 남음")
-                .font(.rowValue)
+            if let remaining = window.displayRemainingPercent {
+                let pressure = Pressure(remaining: remaining)
+                Text(pressure.word)
+                    .font(.rowState)
+                    .foregroundStyle(onDark ? pressureOnDark(pressure) : Color(nsColor: pressure.textColor))
+                Text("\(fmtPercent(remaining)) 남음")
+                    .font(.rowValue)
+            } else {
+                Text("확인 대기")
+                    .font(.rowState)
+                    .foregroundStyle(captionStyle(onDark: onDark))
+                Text("—")
+                    .font(.rowValue)
+            }
         }
     }
 }
@@ -465,7 +485,7 @@ struct OriginalLayout: View {
                         ForEach(Array(panel.windows.enumerated()), id: \.offset) { _, window in
                             VStack(alignment: .leading, spacing: 4) {
                                 WindowHeadline(window: window)
-                                HorizontalGauge(remaining: window.remainingPercent)
+                                HorizontalGauge(remaining: window.displayRemainingPercent)
                                 Text(panel.caption(for: window))
                                     .font(.rowCaption)
                                     .foregroundStyle(.secondary)
@@ -521,7 +541,7 @@ struct ReliquaryLayout: View {
                     } else {
                         ForEach(Array(panel.windows.enumerated()), id: \.offset) { _, window in
                             HStack(alignment: .center, spacing: 10) {
-                                OrbGauge(remaining: window.remainingPercent,
+                                OrbGauge(remaining: window.displayRemainingPercent,
                                          tint: tint(panel.provider),
                                          diameter: orbDiameter)
                                 VStack(alignment: .leading, spacing: 2) {
@@ -573,7 +593,7 @@ struct HaloLayout: View {
                     } else {
                         ForEach(Array(panel.windows.enumerated()), id: \.offset) { _, window in
                             HStack(alignment: .center, spacing: 10) {
-                                RingGauge(remaining: window.remainingPercent,
+                                RingGauge(remaining: window.displayRemainingPercent,
                                           diameter: ringDiameter)
                                 VStack(alignment: .leading, spacing: 2) {
                                     WindowHeadline(window: window,
@@ -637,8 +657,8 @@ struct TerminalLayout: View {
                             .foregroundStyle(.white.opacity(0.72))
                     } else {
                         ForEach(Array(panel.windows.enumerated()), id: \.offset) { _, window in
-                            let remaining = window.remainingPercent
-                            let pressure = Pressure(remaining: remaining)
+                            let remaining = window.displayRemainingPercent
+                            let pressure = remaining.map(Pressure.init) ?? .caution
                             let bar = blockBar(remaining: remaining)
                             VStack(alignment: .leading, spacing: 1) {
                                 HStack(spacing: 7) {
@@ -659,12 +679,21 @@ struct TerminalLayout: View {
                                             .foregroundStyle(pressureOnDark(pressure))
                                     }
                                     .font(.consoleBar)
-                                    Text(fmtPercent(remaining))
-                                        .font(.consoleBar)
-                                        .foregroundStyle(.white)
-                                    Text(pressure.word)
-                                        .font(.system(.caption2, design: .monospaced).weight(.semibold))
-                                        .foregroundStyle(pressureOnDark(pressure))
+                                    if let remaining {
+                                        Text(fmtPercent(remaining))
+                                            .font(.consoleBar)
+                                            .foregroundStyle(.white)
+                                        Text(pressure.word)
+                                            .font(.system(.caption2, design: .monospaced).weight(.semibold))
+                                            .foregroundStyle(pressureOnDark(pressure))
+                                    } else {
+                                        Text("—")
+                                            .font(.consoleBar)
+                                            .foregroundStyle(.white)
+                                        Text("확인 대기")
+                                            .font(.system(.caption2, design: .monospaced).weight(.semibold))
+                                            .foregroundStyle(.white.opacity(0.6))
+                                    }
                                 }
                                 // A caption indented to the bar column had no
                                 // room left and wrapped onto a second line.
@@ -716,9 +745,9 @@ struct TideLayout: View {
                         HStack(alignment: .bottom, spacing: 12) {
                             ForEach(Array(panel.windows.enumerated()), id: \.offset) { _, window in
                                 VStack(spacing: 4) {
-                                    Text(fmtPercent(window.remainingPercent))
+                                    Text(window.displayRemainingPercent.map(fmtPercent) ?? "—")
                                         .font(.rowValue)
-                                    ColumnGauge(remaining: window.remainingPercent,
+                                    ColumnGauge(remaining: window.displayRemainingPercent,
                                                 height: columnHeight)
                                     Text(window.label.replacingOccurrences(of: " 한도", with: ""))
                                         .font(.system(.caption2, design: .rounded).weight(.semibold))
@@ -727,14 +756,20 @@ struct TideLayout: View {
 
                             VStack(alignment: .leading, spacing: 5) {
                                 ForEach(Array(panel.windows.enumerated()), id: \.offset) { _, window in
-                                    let pressure = Pressure(remaining: window.remainingPercent)
                                     VStack(alignment: .leading, spacing: 1) {
                                         HStack(spacing: 5) {
                                             Text(window.label)
                                                 .font(.rowLabel)
-                                            Text(pressure.word)
-                                                .font(.rowState)
-                                                .foregroundStyle(Color(nsColor: pressure.textColor))
+                                            if let remaining = window.displayRemainingPercent {
+                                                let pressure = Pressure(remaining: remaining)
+                                                Text(pressure.word)
+                                                    .font(.rowState)
+                                                    .foregroundStyle(Color(nsColor: pressure.textColor))
+                                            } else {
+                                                Text("확인 대기")
+                                                    .font(.rowState)
+                                                    .foregroundStyle(.secondary)
+                                            }
                                         }
                                         Text(panel.resetCaption(for: window))
                                             .font(.rowCaption)

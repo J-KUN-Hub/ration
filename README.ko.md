@@ -46,7 +46,7 @@ Ration에는 계정 시스템, 분석 도구, 공급자 API 키가 없습니다.
 ## 다운로드
 
 [GitHub Releases](https://github.com/J-KUN-Hub/ration/releases/latest)에서
-`Ration-1.3.0-macOS-arm64.zip`을 다운로드하세요.
+`Ration-1.3.1-macOS-arm64.zip`을 다운로드하세요.
 
 1. 압축을 풀고 `Ration.app`을 `/Applications`로 옮깁니다.
 2. 최초 실행 시 Finder에서 `Ration.app`을 Control-클릭한 뒤 **열기**를 선택합니다.
@@ -54,7 +54,7 @@ Ration에는 계정 시스템, 분석 도구, 공급자 API 키가 없습니다.
    **시스템 설정 → 개인정보 보호 및 보안 → 확인 없이 열기**를 선택합니다.
 4. Ration은 의도적으로 Dock 아이콘이 없으므로 메뉴 막대에서 게이지를 찾으세요.
 
-> **서명 안내:** 다운로드 가능한 v1.3.0 앱은 Apple Silicon(`arm64`)용이며
+> **서명 안내:** 다운로드 가능한 v1.3.1 앱은 Apple Silicon(`arm64`)용이며
 > 임시(ad-hoc) 서명을 사용합니다. 현재 프로젝트에 Developer ID Application
 > 인증서가 없어 Apple 공증을 받지 못했으므로 최초 실행 시 Gatekeeper 경고가
 > 표시됩니다. Gatekeeper 예외를 허용하고 싶지 않다면 아래 절차로 직접 빌드하세요.

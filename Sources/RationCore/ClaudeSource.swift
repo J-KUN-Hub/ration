@@ -84,11 +84,17 @@ public struct ClaudeSource: Sendable {
                 return ProviderUsage(provider: .claude, error: "Claude가 비정상 사용량 값을 기록함")
             }
             let length = TimeInterval(window.minutes * 60)
-            let reset = estimateReset(samples: samples, key: window.key, windowLength: length, now: now)
+            // Keep the raw boundary even after it becomes old. A post-boundary
+            // sample can repeat the previous 100% value without confirming a
+            // rollover; only a real counter drop starts a new window.
+            let reset = estimateResetBoundary(samples: samples,
+                                              key: window.key,
+                                              windowLength: length)
             usage.windows.append(UsageWindow(kind: .minutes(window.minutes),
                                              usedPercent: percent,
                                              resetsAt: reset,
-                                             resetIsEstimate: reset != nil))
+                                             resetIsEstimate: reset != nil,
+                                             awaitingResetConfirmation: reset.map { $0 <= now } ?? false))
         }
 
         if usage.windows.isEmpty { usage.error = "한도 정보 없음 (구독 계정만 제공)" }
@@ -133,6 +139,24 @@ public struct ClaudeSource: Sendable {
                                     key: String,
                                     windowLength: TimeInterval,
                                     now: Date = Date()) -> Date? {
+        guard let estimate = estimateResetBoundary(samples: samples,
+                                                    key: key,
+                                                    windowLength: windowLength) else { return nil }
+        // Public callers only need an actionable deadline. Parsing keeps an
+        // older boundary separately so the UI can mark its percentage unknown
+        // until a real counter drop confirms the next window.
+        guard estimate.timeIntervalSince(now) > -windowLength else { return nil }
+        return estimate
+    }
+
+    /// Raw inferred boundary for display reconciliation. Unlike
+    /// `estimateReset`, this intentionally survives after it passes: Claude can
+    /// append a fresh timestamp carrying the previous 100% value, which is not
+    /// evidence that the quota failed to reset. A real usage drop is the only
+    /// confirmation that starts a new window.
+    private static func estimateResetBoundary(samples: [ClaudeSample],
+                                              key: String,
+                                              windowLength: TimeInterval) -> Date? {
         let series = samples.filter { $0.values[key] != nil }
         guard series.count >= 2 else { return nil }
 
@@ -157,10 +181,6 @@ public struct ClaudeSource: Sendable {
         let tolerance = max(20 * 60, windowLength / 60)
         guard latest.timeIntervalSince(earliest) <= tolerance else { return nil }
 
-        let estimate = latest.addingTimeInterval(windowLength)
-        // An estimate more than one window old means the history is too cold to
-        // say anything useful.
-        guard estimate.timeIntervalSince(now) > -windowLength else { return nil }
-        return estimate
+        return latest.addingTimeInterval(windowLength)
     }
 }

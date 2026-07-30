@@ -46,7 +46,7 @@ Mail alerts.
 ## Download
 
 Get the current build from [GitHub Releases](https://github.com/J-KUN-Hub/ration/releases/latest)
-and download `Ration-1.3.0-macOS-arm64.zip`.
+and download `Ration-1.3.1-macOS-arm64.zip`.
 
 1. Unzip the archive and move `Ration.app` to `/Applications`.
 2. On first launch, Control-click `Ration.app` in Finder and choose **Open**.
@@ -56,7 +56,7 @@ and download `Ration-1.3.0-macOS-arm64.zip`.
 4. Look for the Ration gauge in the menu bar; the app intentionally has no Dock
    icon.
 
-> **Signing notice:** the downloadable v1.3.0 build is for Apple silicon
+> **Signing notice:** the downloadable v1.3.1 build is for Apple silicon
 > (`arm64`), uses an ad-hoc signature, and is not Apple-notarized because this
 > project does not currently have a Developer ID Application certificate.
 > Gatekeeper will therefore warn on first launch. If you prefer not to override

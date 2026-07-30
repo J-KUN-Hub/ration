@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.3.1
+
+Claude estimated-reset reconciliation now distinguishes a predicted boundary from
+a provider-confirmed rollover instead of leaving a stale exhausted balance on screen.
+
+### Fixed
+
+- When a Claude estimated reset passes, the 60-second refresh now replaces the
+  historical `0%` remaining value with `—` and `확인 대기` until local history
+  confirms the new window.
+- A newer Claude sample that merely repeats the previous `100%` used value no
+  longer counts as reset confirmation. Ration waits for a real counter drop
+  before restoring a current percentage.
+- Estimated reset alerts now say that the predicted time was reached and that a
+  reset-confirming counter drop is still required, rather than implying a
+  provider-confirmed reset. Telegram now includes the explanatory body too.
+
 ## 1.3.0
 
 Popover redesign, support for using only one of the two providers, start at login,
