@@ -43,7 +43,7 @@ final class UsageStore: ObservableObject {
     /// A stat-only poll is cheap; the sources short-circuit when the underlying
     /// file has not changed, so this no longer re-reads gigabytes of session
     /// history on a timer.
-    static let pollInterval: TimeInterval = 60
+    static let pollInterval: TimeInterval = 15
 
     @Published private(set) var codex = ProviderUsage(provider: .codex)
     @Published private(set) var claude = ProviderUsage(provider: .claude)
@@ -109,9 +109,11 @@ final class UsageStore: ObservableObject {
             self?.apply(status: message, for: channel)
         }
         refresh(force: true)
-        timer = Timer.scheduledTimer(withTimeInterval: Self.pollInterval, repeats: true) { [weak self] _ in
+        let refreshTimer = Timer(timeInterval: Self.pollInterval, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
+        RunLoop.main.add(refreshTimer, forMode: .common)
+        timer = refreshTimer
         observeSystemEvents()
         Task { await AlertCenter.shared.refreshAuthorizationStatus() }
     }
@@ -252,7 +254,7 @@ final class UsageStore: ObservableObject {
                 self.claudeFingerprint = claudeResult.fingerprint
             } else {
                 // The file may be byte-for-byte unchanged while an estimated
-                // reset boundary passes. Reconcile on every 60-second poll so a
+                // reset boundary passes. Reconcile on every refresh so a
                 // stale pre-reset 0% becomes confirmation-pending on time.
                 self.claude = self.claude.reconcilingElapsedEstimatedResets(now: now)
             }

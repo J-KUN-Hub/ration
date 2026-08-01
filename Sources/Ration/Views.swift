@@ -221,7 +221,7 @@ struct UsagePopover: View {
             ProviderMenus()
 
             VStack(alignment: .leading, spacing: 4) {
-                Toggle("한도 초기화 알림", isOn: $store.localAlertsEnabled)
+                Toggle("한도 알림", isOn: $store.localAlertsEnabled)
                     .toggleStyle(.checkbox)
                     .font(.controlLabel)
                 if let status = store.localAlertStatus {
@@ -239,7 +239,10 @@ struct UsagePopover: View {
         .padding(14)
         // Approval happens in System Settings, so the state can change while the
         // app is untouched. Re-read it every time the popover appears.
-        .onAppear { store.refreshLoginItemState() }
+        .onAppear {
+            store.refreshLoginItemState()
+            store.refresh(force: true)
+        }
         // Fixed rather than a range. With a flexible width every theme sized
         // itself to its own content, so TIDE opened narrower than ORIGINAL and
         // TERMINAL's captions wrapped at the narrow end of the range.
@@ -980,7 +983,7 @@ struct TelegramPanel: View {
                         .disabled(!store.telegramConnected)
                     Button("해제", action: store.disconnectTelegram)
                         .disabled(!store.telegramConnected)
-                    Toggle("초기화 알림", isOn: $store.telegramEnabled)
+                    Toggle("한도 알림", isOn: $store.telegramEnabled)
                         .toggleStyle(.checkbox)
                         .disabled(!store.telegramConnected)
                 }
@@ -1009,7 +1012,7 @@ struct EmailPanel: View {
                 HStack {
                     Button("테스트", action: store.testEmail)
                         .disabled(!isPlausibleEmail(store.emailRecipient))
-                    Toggle("초기화 알림", isOn: $store.emailEnabled)
+                    Toggle("한도 알림", isOn: $store.emailEnabled)
                         .toggleStyle(.checkbox)
                         .disabled(!isPlausibleEmail(store.emailRecipient))
                 }
@@ -1056,7 +1059,7 @@ struct SettingsView: View {
                     }
                 }
             }
-            Toggle("한도 초기화 알림", isOn: $store.localAlertsEnabled)
+            Toggle("한도 알림", isOn: $store.localAlertsEnabled)
                 .toggleStyle(.checkbox)
             if let status = store.localAlertStatus {
                 Text(status)
@@ -1064,14 +1067,16 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
             LoginItemToggle()
-            Section("예약된 알림") {
+            Section("한도 알림") {
                 if store.scheduledEvents.isEmpty {
-                    Text("예약된 초기화 알림이 없습니다.")
-                        .foregroundStyle(.secondary)
+                    Text("예정된 한도 알림이 없습니다.")
+                    .foregroundStyle(.secondary)
                 } else {
                     ForEach(store.scheduledEvents) { event in
                         LabeledContent(event.title) {
-                            Text(fmtReset(event.resetsAt, estimate: event.isEstimate) ?? "—")
+                            Text(event.kind == .exhausted
+                                 ? "지금"
+                                 : (fmtReset(event.resetsAt, estimate: event.isEstimate) ?? "—"))
                                 .foregroundStyle(.secondary)
                         }
                     }

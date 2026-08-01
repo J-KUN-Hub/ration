@@ -55,21 +55,26 @@ public sealed class LocalAlertScheduler : IDisposable
 
             foreach (AlertEvent item in upcoming)
             {
-                TimeSpan due = item.ResetsAt - now;
+                TimeSpan due = item.DueAt - now;
                 if (_timers.ContainsKey(item.Id))
                 {
-                    // Rebase to the absolute deadline. This also handles backward clock changes.
-                    Replace(item, due);
+                    // Keep an immediate exhaustion timer stable across polls.
+                    // Reset timers are rebased to handle backward clock changes.
+                    if (item.Kind != AlertKind.Exhausted || due > TimeSpan.Zero)
+                    {
+                        Replace(item, due > TimeSpan.Zero ? due : TimeSpan.FromSeconds(1));
+                    }
                     continue;
                 }
 
-                if (_delivered.Contains(item.Id) || due <= AlertEvent.MinimumLeadTime)
+                if (_delivered.Contains(item.Id)
+                    || item.Kind == AlertKind.Reset && due <= AlertEvent.MinimumLeadTime)
                 {
                     // Minimum lead time applies only when arming a new event.
                     continue;
                 }
 
-                Schedule(item, due);
+                Schedule(item, due > TimeSpan.Zero ? due : TimeSpan.FromSeconds(1));
             }
         }
     }
@@ -110,7 +115,7 @@ public sealed class LocalAlertScheduler : IDisposable
                 return;
             }
 
-            TimeSpan remaining = item.ResetsAt - DateTimeOffset.Now;
+            TimeSpan remaining = item.DueAt - DateTimeOffset.Now;
             if (remaining > TimeSpan.Zero)
             {
                 // A backward clock change can make a previously due relative timer early.

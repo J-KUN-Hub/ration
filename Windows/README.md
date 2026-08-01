@@ -24,13 +24,13 @@ The packaged output from `build.ps1` is self-contained and does not require user
 - Notification-area battery icon and click-to-open popup
 - Codex and Claude usage windows, plans, sample age, reset times, and stale/error states
 - The same honest unknown state as macOS: after a Claude estimated reset, stale `0%` becomes `— · 확인 대기` until a real counter drop confirms the next window
-- 60-second polling, unchanged-file fingerprint caching, and resume/time-change refresh
+- 15-second polling, unchanged-file fingerprint caching, and resume/time-change refresh
 - Automatic or pinned tray source, per-provider visibility, and five theme palettes
-- Local reset balloon notifications
+- Local balloon notifications when a window reaches `0%` or resets
 - Start with Windows using the current user's Run registry key
 - Local JSON settings under `%LOCALAPPDATA%\Ration\settings.json`
 
-Telegram and email delivery are not included in this first Windows preview. They remain available in the macOS build.
+Telegram and email delivery are not included in this first Windows preview. They remain available in the macOS build. Windows local alerts require Ration to be running; a sleeping, powered-off, or exited PC cannot generate a new alert.
 
 ## Local data paths
 

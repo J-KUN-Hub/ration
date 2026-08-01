@@ -30,6 +30,52 @@ final class AlertEventTests: XCTestCase {
         XCTAssertEqual(events[0].provider, .claude)
     }
 
+    func testSchedulesAnExhaustionAlertAtZeroRemaining() throws {
+        let reset = now.addingTimeInterval(1_800)
+        let events = AlertEvent.events(from: [
+            usage(.codex, [UsageWindow(kind: .minutes(300), usedPercent: 100,
+                                       resetsAt: reset)])
+        ], now: now)
+
+        let exhausted = try XCTUnwrap(events.first { $0.kind == .exhausted })
+        XCTAssertEqual(exhausted.dueAt, now)
+        XCTAssertEqual(exhausted.resetsAt, reset)
+        XCTAssertEqual(exhausted.title, "Codex 5시간 한도 사용량 소진")
+        XCTAssertEqual(exhausted.body, "사용 가능량이 0%입니다.")
+    }
+
+    func testDoesNotScheduleExhaustionWhileResetIsAwaitingConfirmation() {
+        let events = AlertEvent.events(from: [
+            usage(.claude, [UsageWindow(kind: .minutes(300), usedPercent: 100,
+                                        resetsAt: now.addingTimeInterval(-60),
+                                        resetIsEstimate: true,
+                                        awaitingResetConfirmation: true)])
+        ], now: now)
+        XCTAssertTrue(events.isEmpty)
+    }
+
+    func testDoesNotScheduleExhaustionFromAStaleSnapshot() {
+        var stale = usage(.codex, [UsageWindow(kind: .minutes(300), usedPercent: 100,
+                                               resetsAt: now.addingTimeInterval(1_800))])
+        stale.sampledAt = now.addingTimeInterval(-ProviderUsage.staleAfter - 1)
+
+        let events = AlertEvent.events(from: [stale], now: now)
+        XCTAssertFalse(events.contains { $0.kind == .exhausted })
+    }
+
+    func testExhaustionIdentityIsStableForTheSameReset() {
+        let reset = now.addingTimeInterval(1_800)
+        let first = AlertEvent.events(from: [
+            usage(.codex, [UsageWindow(kind: .minutes(300), usedPercent: 100, resetsAt: reset)])
+        ], now: now)
+        let later = AlertEvent.events(from: [
+            usage(.codex, [UsageWindow(kind: .minutes(300), usedPercent: 100, resetsAt: reset)])
+        ], now: now.addingTimeInterval(15))
+
+        XCTAssertEqual(first.filter { $0.kind == .exhausted }.map(\.id),
+                       later.filter { $0.kind == .exhausted }.map(\.id))
+    }
+
     func testWindowsWithoutAKnownLengthAreNotScheduled() {
         let events = AlertEvent.events(from: [
             usage(.codex, [UsageWindow(kind: .named("기타 한도"), usedPercent: 20,

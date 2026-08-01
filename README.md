@@ -72,7 +72,7 @@ Download `Ration-win-x64.zip` or `Ration-win-arm64.zip` from the separate
 [Windows 0.1.0 Preview](https://github.com/J-KUN-Hub/ration/releases/tag/windows-v0.1.0-preview)
 prerelease. The native .NET 8/WPF tray app includes the core usage display,
 honest Claude reset-confirmation state, automatic refresh, settings, startup,
-themes, and local alerts.
+themes, and local `0%` exhaustion/reset alerts.
 
 > **Windows runtime not verified:** these self-contained archives were
 > cross-built and structurally validated on macOS, but the app has not been
@@ -91,8 +91,8 @@ installation details.
 | **Honest provider data** | Ration renders every window the provider reports instead of inventing fixed limits or showing missing data as `0%`. |
 | **One provider or both** | Providers with no local source are hidden automatically. You can also force one to show or hide it completely. |
 | **Five visual themes** | ORIGINAL, RELIQUARY, HALO, TERMINAL, and TIDE present the same facts with different visual treatments. |
-| **Optional reset alerts** | Choose local notifications, Telegram, macOS Mail, or no alerts at all. |
-| **Local-first and lightweight** | Files are checked once a minute; unchanged files are not parsed again. There are no third-party Swift dependencies. |
+| **Optional quota alerts** | Receive a local notification, Telegram, or macOS Mail alert when a window reaches `0%` or resets. |
+| **Local-first and lightweight** | The app refreshes every 15 seconds; unchanged files are not parsed again. There are no third-party Swift dependencies. |
 
 ## What you see
 
@@ -218,9 +218,10 @@ data are treated as different states.
 
 ## Alerts
 
-Alerts are keyed by provider and window length rather than display text, so a
-renamed window does not silently lose its notification. Each reset is delivered
-at most once per enabled channel.
+Alerts are keyed by provider, window length, alert kind, and reset cycle rather
+than display text, so a renamed window does not silently lose its notification.
+Each `0%` exhaustion and reset alert is delivered at most once per enabled
+channel.
 
 | Channel | Notes |
 | --- | --- |
@@ -228,9 +229,11 @@ at most once per enabled channel.
 | **Telegram** | Paste a BotFather token, send `/start` to the bot, then choose `연결`. The token is stored only in Keychain; `해제` removes it. |
 | **Mail** | Sends through the account already configured in macOS Mail. There is no pre-filled recipient. |
 
-Telegram and Mail delivery require Ration to be running. A sleeping Mac cannot
-be woken by the app. Local notifications remain scheduled with the system, but
-they also cannot guarantee delivery while the Mac is asleep.
+Telegram and Mail delivery require Ration to be running. A sleeping or powered-
+off Mac cannot be woken by the app. Local reset notifications remain scheduled
+with macOS, but an immediate `0%` alert is scheduled only after Ration observes
+the exhausted window. If Ration is quit, asleep, or the Mac is off before that
+observation, no alert can be generated.
 
 ## Privacy by default
 

@@ -5,7 +5,7 @@ namespace Ration.Windows.App;
 
 public sealed class UsageCoordinator : IDisposable
 {
-    public static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(60);
+    public static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(15);
 
     private readonly CodexUsageSource _codexSource;
     private readonly ClaudeUsageSource _claudeSource;

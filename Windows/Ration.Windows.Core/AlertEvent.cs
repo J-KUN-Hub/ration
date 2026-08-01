@@ -1,24 +1,46 @@
 namespace Ration.Windows.Core;
 
-/// <summary>The reset instant and stable window key form identity; translated labels do not.</summary>
+public enum AlertKind
+{
+    Reset,
+    Exhausted,
+}
+
+/// <summary>The reset instant, kind, and stable window key form identity; translated labels do not.</summary>
 public sealed record AlertEvent(
     Provider Provider,
     string WindowKey,
     string Label,
     DateTimeOffset ResetsAt,
-    bool IsEstimate)
+    bool IsEstimate,
+    AlertKind Kind = AlertKind.Reset,
+    DateTimeOffset? DeliveryAt = null)
 {
     public static readonly TimeSpan MinimumLeadTime = TimeSpan.FromSeconds(60);
 
-    public string Id => $"{Provider.StableId()}.{WindowKey}.{EpochSeconds(ResetsAt)}";
+    public DateTimeOffset DueAt => DeliveryAt ?? ResetsAt;
 
-    public string Title => IsEstimate
-        ? $"{Provider.ShortName()} {Label} 예상 초기화 시각 도달"
-        : $"{Provider.ShortName()} {Label} 초기화";
+    public string Id => Kind == AlertKind.Reset
+        ? $"{Provider.StableId()}.{WindowKey}.{EpochSeconds(ResetsAt)}"
+        : $"{Provider.StableId()}.exhausted.{WindowKey}.{EpochSeconds(ResetsAt)}";
 
-    public string Body => IsEstimate
-        ? "추정한 초기화 시각이 지났습니다. 실제 사용 가능량은 사용률 하락이 기록될 때 확인됩니다."
-        : "사용 가능량이 새로 열렸습니다.";
+    public string Title => Kind switch
+    {
+        AlertKind.Reset => IsEstimate
+            ? $"{Provider.ShortName()} {Label} 예상 초기화 시각 도달"
+            : $"{Provider.ShortName()} {Label} 초기화",
+        AlertKind.Exhausted => $"{Provider.ShortName()} {Label} 사용량 소진",
+        _ => throw new ArgumentOutOfRangeException(),
+    };
+
+    public string Body => Kind switch
+    {
+        AlertKind.Reset => IsEstimate
+            ? "추정한 초기화 시각이 지났습니다. 실제 사용 가능량은 사용률 하락이 기록될 때 확인됩니다."
+            : "사용 가능량이 새로 열렸습니다.",
+        AlertKind.Exhausted => "사용 가능량이 0%입니다.",
+        _ => throw new ArgumentOutOfRangeException(),
+    };
 
     public static IReadOnlyList<AlertEvent> Events(IEnumerable<ProviderUsage> usages) =>
         Events(usages, DateTimeOffset.Now);
@@ -28,7 +50,7 @@ public sealed record AlertEvent(
         DateTimeOffset now) =>
         Build(usages, now, MinimumLeadTime);
 
-    /// <summary>All future events, including already-armed events inside the minimum lead time.</summary>
+    /// <summary>All future and immediate events, including reset events inside the minimum lead time.</summary>
     public static IReadOnlyList<AlertEvent> UpcomingEvents(
         IEnumerable<ProviderUsage> usages,
         DateTimeOffset now) =>
@@ -48,26 +70,47 @@ public sealed record AlertEvent(
             foreach (UsageWindow window in usage.Windows)
             {
                 if (!window.Kind.IsSchedulable
-                    || window.ResetsAt is not DateTimeOffset reset
-                    || reset - now <= minimumLeadTime)
+                    || window.ResetsAt is not DateTimeOffset reset)
                 {
                     continue;
                 }
 
-                AlertEvent alertEvent = new(
-                    usage.Provider,
-                    window.Kind.AlertKey,
-                    window.Label,
-                    reset,
-                    window.ResetIsEstimate);
-                if (seen.Add(alertEvent.Id))
+                if (reset - now > minimumLeadTime)
                 {
-                    events.Add(alertEvent);
+                    AlertEvent alertEvent = new(
+                        usage.Provider,
+                        window.Kind.AlertKey,
+                        window.Label,
+                        reset,
+                        window.ResetIsEstimate);
+                    if (seen.Add(alertEvent.Id))
+                    {
+                        events.Add(alertEvent);
+                    }
+                }
+
+                // An elapsed Claude estimate is awaiting confirmation, not a
+                // trustworthy current 0% reading. Stale provider files are also
+                // excluded so an old 100% sample cannot create a false alert.
+                if (!usage.IsStale(now) && window.DisplayRemainingPercent is 0d)
+                {
+                    AlertEvent alertEvent = new(
+                        usage.Provider,
+                        window.Kind.AlertKey,
+                        window.Label,
+                        reset,
+                        window.ResetIsEstimate,
+                        AlertKind.Exhausted,
+                        now);
+                    if (seen.Add(alertEvent.Id))
+                    {
+                        events.Add(alertEvent);
+                    }
                 }
             }
         }
 
-        events.Sort(static (left, right) => left.ResetsAt.CompareTo(right.ResetsAt));
+        events.Sort(static (left, right) => left.DueAt.CompareTo(right.DueAt));
         return events;
     }
 
