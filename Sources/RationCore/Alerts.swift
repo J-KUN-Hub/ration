@@ -1,7 +1,12 @@
 import Foundation
 import UserNotifications
 
-/// One "this window reopens at T" fact, addressed by a stable identity.
+public enum AlertKind: String, Sendable, Hashable {
+    case reset
+    case exhausted
+}
+
+/// One quota alert, addressed by a stable identity.
 ///
 /// `id` includes the reset instant, which is what makes duplicate suppression
 /// possible: the same rollover keeps the same id no matter how many times the
@@ -12,28 +17,52 @@ public struct AlertEvent: Sendable, Hashable, Identifiable {
     public let label: String
     public let resetsAt: Date
     public let isEstimate: Bool
+    public let kind: AlertKind
+    /// When this event should be delivered. Exhaustion is immediate; reset is
+    /// delivered at the provider's reset time.
+    public let dueAt: Date
 
-    public init(provider: Provider, windowKey: String, label: String, resetsAt: Date, isEstimate: Bool) {
+    public init(provider: Provider, windowKey: String, label: String, resetsAt: Date,
+                isEstimate: Bool, kind: AlertKind = .reset, dueAt: Date? = nil) {
         self.provider = provider
         self.windowKey = windowKey
         self.label = label
         self.resetsAt = resetsAt
         self.isEstimate = isEstimate
+        self.kind = kind
+        self.dueAt = dueAt ?? resetsAt
     }
 
     public var id: String {
-        "\(provider.rawValue).\(windowKey).\(Int(resetsAt.timeIntervalSince1970))"
+        switch kind {
+        case .reset:
+            // Keep the pre-exhaustion format so existing delivered ledgers do
+            // not send the same reset again after an app update.
+            return "\(provider.rawValue).\(windowKey).\(Int(resetsAt.timeIntervalSince1970))"
+        case .exhausted:
+            return "\(provider.rawValue).exhausted.\(windowKey).\(Int(resetsAt.timeIntervalSince1970))"
+        }
     }
 
     public var title: String {
-        isEstimate
-            ? "\(provider.shortName) \(label) 예상 초기화 시각 도달"
-            : "\(provider.shortName) \(label) 초기화"
+        switch kind {
+        case .reset:
+            return isEstimate
+                ? "\(provider.shortName) \(label) 예상 초기화 시각 도달"
+                : "\(provider.shortName) \(label) 초기화"
+        case .exhausted:
+            return "\(provider.shortName) \(label) 사용량 소진"
+        }
     }
     public var body: String {
-        isEstimate
-            ? "추정한 초기화 시각이 지났습니다. 실제 사용 가능량은 사용률 하락이 기록될 때 확인됩니다."
-            : "사용 가능량이 새로 열렸습니다."
+        switch kind {
+        case .reset:
+            return isEstimate
+                ? "추정한 초기화 시각이 지났습니다. 실제 사용 가능량은 사용률 하락이 기록될 때 확인됩니다."
+                : "사용 가능량이 새로 열렸습니다."
+        case .exhausted:
+            return "사용 가능량이 0%입니다."
+        }
     }
 
     /// Windows closer than this are not worth a scheduled alert.
@@ -49,19 +78,31 @@ public struct AlertEvent: Sendable, Hashable, Identifiable {
                 // Schedulable == the provider told us the window length. Matching
                 // on the display label instead is how alerts used to disappear
                 // whenever a provider renamed or resized a window.
-                guard window.kind.isSchedulable,
-                      let reset = window.resetsAt,
-                      reset.timeIntervalSince(now) > minimumLeadTime else { continue }
-                let event = AlertEvent(provider: usage.provider,
-                                       windowKey: window.kind.alertKey,
-                                       label: window.label,
-                                       resetsAt: reset,
-                                       isEstimate: window.resetIsEstimate)
-                guard seen.insert(event.id).inserted else { continue }
-                events.append(event)
+                guard window.kind.isSchedulable, let reset = window.resetsAt else { continue }
+                if reset.timeIntervalSince(now) > minimumLeadTime {
+                    let event = AlertEvent(provider: usage.provider,
+                                           windowKey: window.kind.alertKey,
+                                           label: window.label,
+                                           resetsAt: reset,
+                                           isEstimate: window.resetIsEstimate)
+                    if seen.insert(event.id).inserted { events.append(event) }
+                }
+                // An expired Claude estimate is intentionally nil in the display
+                // model, so it cannot create a false "0%" alert while waiting for
+                // the provider to confirm the rollover.
+                if !usage.isStale(now: now), window.displayRemainingPercent == 0 {
+                    let event = AlertEvent(provider: usage.provider,
+                                           windowKey: window.kind.alertKey,
+                                           label: window.label,
+                                           resetsAt: reset,
+                                           isEstimate: window.resetIsEstimate,
+                                           kind: .exhausted,
+                                           dueAt: now)
+                    if seen.insert(event.id).inserted { events.append(event) }
+                }
             }
         }
-        return events.sorted { $0.resetsAt < $1.resetsAt }
+        return events.sorted { $0.dueAt < $1.dueAt }
     }
 }
 
@@ -188,7 +229,7 @@ public final class AlertCenter {
     private func makeTimer(event: AlertEvent, channel: AlertChannel, config: Config) -> Task<Void, Never> {
         let recipient = config.emailRecipient.trimmingCharacters(in: .whitespacesAndNewlines)
         return Task { @MainActor [weak self] in
-            let delay = event.resetsAt.timeIntervalSinceNow
+            let delay = event.dueAt.timeIntervalSinceNow
             if delay > 0 {
                 do { try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) }
                 catch { return }
@@ -246,8 +287,8 @@ public final class AlertCenter {
     /// then state the current set. Triggers are CALENDAR based, so re-declaring
     /// an unchanged reset produces a byte-identical request instead of a fresh
     /// countdown — the old interval triggers drifted a little every refresh.
-    /// Already-delivered notifications are untouched, and a reset in the past is
-    /// never re-armed.
+    /// Already-delivered exhaustion notifications are not re-armed while the
+    /// same reset cycle remains at 0%.
     private func syncLocalNotifications(events: [AlertEvent], enabled: Bool) {
         guard notificationsAvailable else { return }
         let center = UNUserNotificationCenter.current()
@@ -256,14 +297,26 @@ public final class AlertCenter {
 
         let calendar = Calendar.current
         for event in events {
-            guard event.resetsAt.timeIntervalSinceNow > 0 else { continue }
+            let dueNow = event.dueAt.timeIntervalSinceNow <= 0
+            if dueNow {
+                guard event.kind == .exhausted,
+                      !delivered.contains(ledgerKey(event, .local)) else { continue }
+                // Mark before scheduling so the 15-second refresh cannot keep
+                // replacing the same one-second notification.
+                markDelivered(ledgerKey(event, .local))
+            }
             let content = UNMutableNotificationContent()
             content.title = event.title
             content.body = event.body
             content.sound = .default
-            let components = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second],
-                                                     from: event.resetsAt)
-            let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+            let trigger: UNNotificationTrigger
+            if dueNow {
+                trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
+            } else {
+                let components = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second],
+                                                         from: event.dueAt)
+                trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+            }
             center.add(UNNotificationRequest(identifier: "local." + event.id,
                                              content: content,
                                              trigger: trigger),

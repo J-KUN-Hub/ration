@@ -102,9 +102,9 @@
                     SelectionChanged="OnClaudeVisibilityChanged" automation:AutomationProperties.Name="Claude 표시" />
 
           <CheckBox Grid.Row="4" Grid.ColumnSpan="2" x:Name="LocalAlertsCheck"
-                    Content="초기화 로컬 알림" Margin="0,6,0,2"
+                    Content="한도 로컬 알림" Margin="0,6,0,2"
                     Checked="OnLocalAlertsChanged" Unchecked="OnLocalAlertsChanged"
-                    automation:AutomationProperties.Name="초기화 로컬 알림" />
+                    automation:AutomationProperties.Name="한도 로컬 알림" />
 
           <CheckBox Grid.Row="5" Grid.ColumnSpan="2" x:Name="StartupCheck"
                     Content="Windows 로그인 시 자동 실행" Margin="0,3"

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Added per-window `0%` exhaustion alerts alongside reset alerts on macOS and Windows.
+- Reduced local usage refresh polling from 60 seconds to 15 seconds on both platforms.
+- Documented that in-process alerts cannot be generated while the app or computer is off or asleep.
+
 ## Windows 0.1.0 Preview
 
 Initial native Windows development preview, published separately from the stable

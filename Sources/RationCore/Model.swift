@@ -170,7 +170,7 @@ public struct ProviderUsage: Sendable {
     }
 
     /// Moves elapsed Claude estimates into an explicit confirmation-pending
-    /// state. This is deliberately time-derived so a 60-second poll can update
+    /// state. This is deliberately time-derived so the refresh timer can update
     /// the UI even when the underlying file fingerprint has not changed.
     public func reconcilingElapsedEstimatedResets(now: Date = Date()) -> ProviderUsage {
         guard provider == .claude else { return self }

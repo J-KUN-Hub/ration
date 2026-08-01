@@ -81,7 +81,7 @@ public partial class MainWindow : Window
             ? "새로고침 중…"
             : _coordinator.LastError
                 ?? _settings.LastSaveError
-                ?? "60초마다 자동 갱신";
+                ?? "15초마다 자동 갱신";
         RefreshButton.IsEnabled = !_coordinator.IsRefreshing;
     }
 
