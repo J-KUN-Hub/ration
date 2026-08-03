@@ -45,6 +45,6 @@ enabled unless you turn it on.
 
 ## Removing your data
 
-- Preferences: `defaults delete com.jkun.token-usage-widget`
+- Preferences: `defaults delete com.jkun.ration`
 - Telegram token: use **해제** in the Telegram panel, or delete the
   `com.jkun.token-usage-widget.telegram` entry in Keychain Access.
