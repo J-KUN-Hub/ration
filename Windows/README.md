@@ -5,7 +5,7 @@
 Ration for Windows is the native notification-area companion to the macOS app. It reads the Codex and Claude quota records already stored on the PC and shows remaining allowance, reset estimates, and freshness without provider API keys.
 
 > **Preview warning:** unsigned x64 and Arm64 archives are published in the
-> separate [Windows 0.1.0 Preview](https://github.com/J-KUN-Hub/ration/releases/tag/windows-v0.1.0-preview)
+> separate [Windows 0.1.1 Preview](https://github.com/J-KUN-Hub/ration/releases/tag/windows-v0.1.1-preview)
 > prerelease. They were cross-built and structurally validated on macOS, but the
 > app has **not been launched on a physical or virtual Windows machine**.
 > SmartScreen may warn, and Windows-specific behavior may still need fixes.
@@ -89,7 +89,7 @@ dotnet run --project .\Windows\Ration.Windows.App -- --show
 ## Install the preview
 
 1. Download the matching archive from the
-   [Windows 0.1.0 Preview](https://github.com/J-KUN-Hub/ration/releases/tag/windows-v0.1.0-preview):
+   [Windows 0.1.1 Preview](https://github.com/J-KUN-Hub/ration/releases/tag/windows-v0.1.1-preview):
    use `win-x64` for most PCs or `win-arm64` for Windows on Arm. You can also
    build the archive from source with `build.ps1`.
 2. Verify the archive against the included `SHA256SUMS.txt`.

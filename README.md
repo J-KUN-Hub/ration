@@ -66,10 +66,10 @@ The current stable GitHub Release is **macOS-only**. Get it from
 > Gatekeeper, build Ration from source below. Intel Mac users must also build
 > from source.
 
-### Windows 0.1.0 preview
+### Windows 0.1.1 preview
 
 Download `Ration-win-x64.zip` or `Ration-win-arm64.zip` from the separate
-[Windows 0.1.0 Preview](https://github.com/J-KUN-Hub/ration/releases/tag/windows-v0.1.0-preview)
+[Windows 0.1.1 Preview](https://github.com/J-KUN-Hub/ration/releases/tag/windows-v0.1.1-preview)
 prerelease. The native .NET 8/WPF tray app includes the core usage display,
 honest Claude reset-confirmation state, automatic refresh, settings, startup,
 themes, and local `0%` exhaustion/reset alerts.
