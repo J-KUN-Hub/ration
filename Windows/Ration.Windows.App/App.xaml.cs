@@ -42,7 +42,11 @@ public partial class App : System.Windows.Application
 
         await _coordinator.RefreshAsync(force: true).ConfigureAwait(true);
         _coordinator.Start();
-        if (eventArgs.Args.Contains("--show", StringComparer.OrdinalIgnoreCase))
+        if (_settings.MiniMode)
+        {
+            _window.ShowMiniWidget();
+        }
+        else if (eventArgs.Args.Contains("--show", StringComparer.OrdinalIgnoreCase))
         {
             _window.ShowPopup();
         }

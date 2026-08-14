@@ -5,7 +5,7 @@
 Windows용 Ration은 macOS 앱과 같은 역할을 하는 네이티브 알림 영역 앱입니다. PC에 이미 저장된 Codex와 Claude 한도 기록을 읽어 공급자 API 키 없이 남은 사용 가능량, 초기화 추정값, 데이터 최신 여부를 표시합니다.
 
 > **프리뷰 경고:** 서명되지 않은 x64·Arm64 압축 파일을 별도
-> [Windows 0.1.1 Preview](https://github.com/J-KUN-Hub/ration/releases/tag/windows-v0.1.1-preview)
+> [Windows 0.2.0 Preview](https://github.com/J-KUN-Hub/ration/releases/tag/windows-v0.2.0-preview)
 > 사전 릴리스로 배포합니다. macOS에서 교차 빌드하고 구조적으로 검증했지만
 > **실제 또는 가상 Windows 환경에서 앱을 실행하지 못했습니다.** SmartScreen
 > 경고가 나타날 수 있으며 Windows 전용 동작에는 추가 수정이 필요할 수 있습니다.
@@ -27,6 +27,8 @@ Windows용 Ration은 macOS 앱과 같은 역할을 하는 네이티브 알림 �
 - 15초 폴링, 파일 fingerprint 캐시, 절전 복귀·시스템 시간 변경 강제 갱신
 - 자동 또는 고정 트레이 공급자, 공급자별 표시 설정, 다섯 가지 테마 팔레트
 - 사용량이 `0%`가 되거나 초기화될 때 로컬 balloon 알림
+- 크기 조절 전체 창과 작업표시줄 제목·진행 바로 보는 사용 가능량
+- 우측 상단에 고정되는 상시 표시 미니창(클릭 또는 트레이 메뉴로 전체 창 복귀)
 - 현재 사용자 Run 레지스트리를 이용한 Windows 로그인 시 자동 실행
 - `%LOCALAPPDATA%\Ration\settings.json` 로컬 JSON 설정
 
@@ -88,7 +90,7 @@ dotnet run --project .\Windows\Ration.Windows.App -- --show
 
 ## 프리뷰 설치
 
-1. [Windows 0.1.1 Preview](https://github.com/J-KUN-Hub/ration/releases/tag/windows-v0.1.1-preview)에서
+1. [Windows 0.2.0 Preview](https://github.com/J-KUN-Hub/ration/releases/tag/windows-v0.2.0-preview)에서
    PC 아키텍처에 맞는 파일을 받습니다. 일반적인 PC는 `win-x64`, Windows on Arm은
    `win-arm64`를 사용합니다. 필요하면 `build.ps1`로 직접 만들 수도 있습니다.
 2. 함께 제공되는 `SHA256SUMS.txt`로 압축 파일을 검증합니다.

@@ -4,6 +4,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Shell;
 using Ration.Windows.Core;
 using Brush = System.Windows.Media.Brush;
 using Color = System.Windows.Media.Color;
@@ -16,11 +17,18 @@ namespace Ration.Windows.App;
 
 public partial class MainWindow : Window
 {
+    private const double MinimumWindowWidth = 300;
+    private const double MinimumWindowHeight = 360;
+    private const double MaximumWindowWidth = 760;
+    private const double MaximumWindowHeight = 780;
+    private const double MiniWindowWidth = 244;
+    private const double MiniWindowHeight = 84;
     private readonly UsageCoordinator _coordinator;
     private readonly AppSettings _settings;
     private readonly StartupService _startup;
     private bool _loadingControls;
     private bool _allowClose;
+    private Size _expandedSize;
 
     public MainWindow(
         UsageCoordinator coordinator,
@@ -31,6 +39,10 @@ public partial class MainWindow : Window
         _settings = settings;
         _startup = startup;
         InitializeComponent();
+        Width = ClampDimension(_settings.WindowWidth, MinimumWindowWidth, MaximumWindowWidth, 392);
+        Height = ClampDimension(_settings.WindowHeight, MinimumWindowHeight, MaximumWindowHeight, 560);
+        _expandedSize = new Size(Width, Height);
+        ApplyWindowMode(_settings.MiniMode);
         Loaded += OnLoaded;
         _coordinator.SnapshotChanged += OnSnapshotChanged;
         _settings.Changed += OnSettingsChanged;
@@ -40,6 +52,12 @@ public partial class MainWindow : Window
 
     public void TogglePopup()
     {
+        if (_settings.MiniMode)
+        {
+            SetMiniMode(false);
+            return;
+        }
+
         if (IsVisible)
         {
             Hide();
@@ -52,18 +70,35 @@ public partial class MainWindow : Window
 
     public void ShowPopup()
     {
+        if (_settings.MiniMode)
+        {
+            ShowMiniWidget();
+            return;
+        }
+
         RefreshView();
         if (!IsVisible)
         {
             Show();
         }
 
-        UpdateLayout();
-        Rect workArea = SystemParameters.WorkArea;
-        Left = Math.Max(workArea.Left + 8, workArea.Right - ActualWidth - 12);
-        Top = Math.Max(workArea.Top + 8, workArea.Bottom - ActualHeight - 12);
+        PositionAtBottomRight();
         Activate();
     }
+
+    public void ShowMiniWidget()
+    {
+        ApplyWindowMode(true);
+        RefreshView();
+        if (!IsVisible)
+        {
+            Show();
+        }
+
+        PositionAtTopRight();
+    }
+
+    public void ToggleMiniMode() => SetMiniMode(!_settings.MiniMode);
 
     public void RefreshView()
     {
@@ -76,6 +111,7 @@ public partial class MainWindow : Window
         ApplyTheme();
         SyncControls();
         RebuildProviders();
+        UpdateApplicationPresence();
 
         StatusText.Text = _coordinator.IsRefreshing
             ? "새로고침 중…"
@@ -149,6 +185,7 @@ public partial class MainWindow : Window
             }
 
             LocalAlertsCheck.IsChecked = _settings.LocalAlertsEnabled;
+            MiniModeCheck.IsChecked = _settings.MiniMode;
             StartupCheck.IsChecked = _startup.IsEnabled;
         }
         finally
@@ -175,6 +212,35 @@ public partial class MainWindow : Window
         HiddenNotice.Text = hidden.Length == 0
             ? string.Empty
             : $"숨김: {string.Join(", ", hidden.Select(provider => provider.Title()))}";
+    }
+
+    private void UpdateApplicationPresence()
+    {
+        TrackedUsage tracked = TraySelection.Select(_coordinator.Usages, _settings);
+        string provider = tracked.Provider?.ShortName() ?? "사용량";
+        string value = tracked.AwaitingResetConfirmation
+            ? "초기화 확인 대기"
+            : tracked.Remaining is double remaining
+                ? Formatting.FormatPercent(remaining)
+                : "—";
+        string description = $"Ration · {provider} {value}";
+        Title = description;
+
+        TaskbarItemInfo ??= new TaskbarItemInfo();
+        TaskbarItemInfo.Description = description;
+        if (tracked.Remaining is double percentage && !tracked.AwaitingResetConfirmation)
+        {
+            TaskbarItemInfo.ProgressState = TaskbarItemProgressState.Normal;
+            TaskbarItemInfo.ProgressValue = Math.Clamp(percentage / 100d, 0d, 1d);
+        }
+        else
+        {
+            TaskbarItemInfo.ProgressState = TaskbarItemProgressState.None;
+        }
+
+        MiniProviderText.Text = provider;
+        MiniValueText.Text = value;
+        MiniProgress.Value = tracked.Remaining ?? 0;
     }
 
     private Border CreateProviderCard(ProviderUsage usage)
@@ -443,6 +509,14 @@ public partial class MainWindow : Window
         _settings.Commit();
     }
 
+    private void OnMiniModeChanged(object sender, RoutedEventArgs eventArgs)
+    {
+        if (!_loadingControls)
+        {
+            SetMiniMode(MiniModeCheck.IsChecked == true);
+        }
+    }
+
     private void OnStartupChanged(object sender, RoutedEventArgs eventArgs)
     {
         if (_loadingControls)
@@ -465,6 +539,8 @@ public partial class MainWindow : Window
     }
 
     private void OnHideClick(object sender, RoutedEventArgs eventArgs) => Hide();
+
+    private void OnExpandMiniClick(object sender, RoutedEventArgs eventArgs) => SetMiniMode(false);
 
     private void OnExitClick(object sender, RoutedEventArgs eventArgs) =>
         ExitRequested?.Invoke(this, EventArgs.Empty);
@@ -493,6 +569,85 @@ public partial class MainWindow : Window
             Hide();
         }
     }
+
+    private void OnSizeChanged(object sender, SizeChangedEventArgs eventArgs)
+    {
+        if (IsLoaded && !_settings.MiniMode)
+        {
+            _expandedSize = eventArgs.NewSize;
+            _settings.WindowWidth = _expandedSize.Width;
+            _settings.WindowHeight = _expandedSize.Height;
+        }
+    }
+
+    private void SetMiniMode(bool enabled)
+    {
+        if (_settings.MiniMode == enabled)
+        {
+            return;
+        }
+
+        if (enabled)
+        {
+            _expandedSize = new Size(ActualWidth, ActualHeight);
+            _settings.WindowWidth = _expandedSize.Width;
+            _settings.WindowHeight = _expandedSize.Height;
+        }
+
+        _settings.MiniMode = enabled;
+        _settings.Commit();
+        ApplyWindowMode(enabled);
+        if (enabled)
+        {
+            ShowMiniWidget();
+        }
+        else
+        {
+            ShowPopup();
+        }
+    }
+
+    private void ApplyWindowMode(bool mini)
+    {
+        FullHost.Visibility = mini ? Visibility.Collapsed : Visibility.Visible;
+        MiniHost.Visibility = mini ? Visibility.Visible : Visibility.Collapsed;
+        if (mini)
+        {
+            MinWidth = MaxWidth = MiniWindowWidth;
+            MinHeight = MaxHeight = MiniWindowHeight;
+            Width = MiniWindowWidth;
+            Height = MiniWindowHeight;
+            ResizeMode = ResizeMode.NoResize;
+            return;
+        }
+
+        MinWidth = MinimumWindowWidth;
+        MinHeight = MinimumWindowHeight;
+        MaxWidth = MaximumWindowWidth;
+        MaxHeight = MaximumWindowHeight;
+        ResizeMode = ResizeMode.CanResize;
+        Width = _expandedSize.Width;
+        Height = _expandedSize.Height;
+    }
+
+    private void PositionAtBottomRight()
+    {
+        UpdateLayout();
+        Rect workArea = SystemParameters.WorkArea;
+        Left = Math.Max(workArea.Left + 8, workArea.Right - ActualWidth - 12);
+        Top = Math.Max(workArea.Top + 8, workArea.Bottom - ActualHeight - 12);
+    }
+
+    private void PositionAtTopRight()
+    {
+        UpdateLayout();
+        Rect workArea = SystemParameters.WorkArea;
+        Left = Math.Max(workArea.Left + 8, workArea.Right - ActualWidth - 12);
+        Top = workArea.Top + 12;
+    }
+
+    private static double ClampDimension(double value, double minimum, double maximum, double fallback) =>
+        double.IsFinite(value) && value >= minimum && value <= maximum ? value : fallback;
 
     private void OnClosing(object? sender, CancelEventArgs eventArgs)
     {
