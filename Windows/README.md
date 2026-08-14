@@ -5,7 +5,7 @@
 Ration for Windows is the native notification-area companion to the macOS app. It reads the Codex and Claude quota records already stored on the PC and shows remaining allowance, reset estimates, and freshness without provider API keys.
 
 > **Preview warning:** unsigned x64 and Arm64 archives are published in the
-> separate [Windows 0.1.1 Preview](https://github.com/J-KUN-Hub/ration/releases/tag/windows-v0.1.1-preview)
+> separate [Windows 0.2.0 Preview](https://github.com/J-KUN-Hub/ration/releases/tag/windows-v0.2.0-preview)
 > prerelease. They were cross-built and structurally validated on macOS, but the
 > app has **not been launched on a physical or virtual Windows machine**.
 > SmartScreen may warn, and Windows-specific behavior may still need fixes.
@@ -27,6 +27,8 @@ The packaged output from `build.ps1` is self-contained and does not require user
 - 15-second polling, unchanged-file fingerprint caching, and resume/time-change refresh
 - Automatic or pinned tray source, per-provider visibility, and five theme palettes
 - Local balloon notifications when a window reaches `0%` or resets
+- Resizable full window with its percentage in the taskbar title and progress bar
+- Optional always-on-top mini window fixed at the top right; click it or use the tray menu to restore the full window
 - Start with Windows using the current user's Run registry key
 - Local JSON settings under `%LOCALAPPDATA%\Ration\settings.json`
 
@@ -89,7 +91,7 @@ dotnet run --project .\Windows\Ration.Windows.App -- --show
 ## Install the preview
 
 1. Download the matching archive from the
-   [Windows 0.1.1 Preview](https://github.com/J-KUN-Hub/ration/releases/tag/windows-v0.1.1-preview):
+   [Windows 0.2.0 Preview](https://github.com/J-KUN-Hub/ration/releases/tag/windows-v0.2.0-preview):
    use `win-x64` for most PCs or `win-arm64` for Windows on Arm. You can also
    build the archive from source with `build.ps1`.
 2. Verify the archive against the included `SHA256SUMS.txt`.

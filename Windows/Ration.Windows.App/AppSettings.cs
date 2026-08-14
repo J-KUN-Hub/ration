@@ -23,6 +23,12 @@ public sealed class AppSettings
 
     public bool LocalAlertsEnabled { get; set; }
 
+    public bool MiniMode { get; set; }
+
+    public double WindowWidth { get; set; } = 392;
+
+    public double WindowHeight { get; set; } = 560;
+
     [JsonIgnore]
     public string? LastSaveError { get; private set; }
 

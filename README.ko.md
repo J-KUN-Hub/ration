@@ -63,14 +63,14 @@ Ration에는 계정 시스템, 분석 도구, 공급자 API 키가 없습니다.
 > 표시됩니다. Gatekeeper 예외를 허용하고 싶지 않다면 아래 절차로 직접 빌드하세요.
 > Intel Mac 사용자도 소스에서 직접 빌드해야 합니다.
 
-### Windows 0.1.1 프리뷰
+### Windows 0.2.0 프리뷰
 
 별도
-[Windows 0.1.1 Preview](https://github.com/J-KUN-Hub/ration/releases/tag/windows-v0.1.1-preview)
+[Windows 0.2.0 Preview](https://github.com/J-KUN-Hub/ration/releases/tag/windows-v0.2.0-preview)
 사전 릴리스에서 `Ration-win-x64.zip` 또는 `Ration-win-arm64.zip`을 다운로드할 수
 있습니다. 네이티브 .NET 8/WPF 시스템 트레이 앱으로 핵심 사용량 표시, 정직한
 Claude 초기화 확인 대기, 15초 자동 갱신, 설정, 자동 실행, 테마, `0%` 소진·초기화
-로컬 알림을 포함합니다.
+로컬 알림, 크기 조절 전체 창, 작업표시줄 사용량, 선택형 우측 상단 미니창을 포함합니다.
 
 > **Windows 실기 실행 미검증:** self-contained 압축 파일은 macOS에서 교차 빌드하고
 > 구조적으로 검증했지만 실제 또는 가상 Windows 환경에서 앱을 실행하지 못했습니다.
