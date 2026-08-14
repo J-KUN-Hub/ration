@@ -28,7 +28,7 @@ public partial class MainWindow : Window
     private readonly StartupService _startup;
     private bool _loadingControls;
     private bool _allowClose;
-    private Size _expandedSize;
+    private System.Windows.Size _expandedSize;
 
     public MainWindow(
         UsageCoordinator coordinator,
@@ -41,7 +41,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         Width = ClampDimension(_settings.WindowWidth, MinimumWindowWidth, MaximumWindowWidth, 392);
         Height = ClampDimension(_settings.WindowHeight, MinimumWindowHeight, MaximumWindowHeight, 560);
-        _expandedSize = new Size(Width, Height);
+        _expandedSize = new System.Windows.Size(Width, Height);
         ApplyWindowMode(_settings.MiniMode);
         Loaded += OnLoaded;
         _coordinator.SnapshotChanged += OnSnapshotChanged;
@@ -589,7 +589,7 @@ public partial class MainWindow : Window
 
         if (enabled)
         {
-            _expandedSize = new Size(ActualWidth, ActualHeight);
+            _expandedSize = new System.Windows.Size(ActualWidth, ActualHeight);
             _settings.WindowWidth = _expandedSize.Width;
             _settings.WindowHeight = _expandedSize.Height;
         }
