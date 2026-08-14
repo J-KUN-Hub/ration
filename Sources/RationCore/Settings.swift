@@ -1,10 +1,37 @@
 import Foundation
 
 /// Every persisted preference in one place, so nothing writes a bare string key
-/// twice. Keys are kept byte-identical to the 1.1.0 build so an existing install
-/// keeps its configuration across the upgrade.
+/// twice. Keys remain byte-identical across bundle migrations.
 public enum Settings {
-    private static var defaults: UserDefaults { .standard }
+    /// macOS Tahoe can permanently block a `MenuBarExtra` using its old bundle
+    /// identifier. Keep the old defaults domain as a migration source while
+    /// the app uses the new identifier.
+    private static let legacyBundleID = "com.jkun.token-usage-widget"
+    private static let currentBundleID = "com.jkun.ration"
+    private static let migrationKey = "ration.bundleIDMigration.v1"
+    private static let migratedKeys = [
+        "iconSource", "theme",
+        "plan.codex", "plan.claude",
+        "visibility.codex", "visibility.claude",
+        "resetAlertsEnabled", "telegramAlertsEnabled", "emailAlertsEnabled",
+        "emailRecipient", "telegramChatID", sentKey,
+    ]
+
+    private static var defaults: UserDefaults {
+        let current = UserDefaults.standard
+        guard Bundle.main.bundleIdentifier == currentBundleID,
+              !current.bool(forKey: migrationKey) else { return current }
+
+        if let legacy = UserDefaults(suiteName: legacyBundleID) {
+            for key in migratedKeys where current.object(forKey: key) == nil {
+                if let value = legacy.object(forKey: key) {
+                    current.set(value, forKey: key)
+                }
+            }
+        }
+        current.set(true, forKey: migrationKey)
+        return current
+    }
 
     // MARK: Display
 

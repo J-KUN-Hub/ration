@@ -7,6 +7,9 @@
 - Added per-window `0%` exhaustion alerts alongside reset alerts on macOS and Windows.
 - Reduced local usage refresh polling from 60 seconds to 15 seconds on both platforms.
 - Documented that in-process alerts cannot be generated while the app or computer is off or asleep.
+- Worked around a macOS Tahoe Control Center bug that blocked the menu-bar item and
+  immediately terminated the app. Existing preferences migrate to the new bundle
+  identifier, and the Telegram Keychain service remains unchanged.
 
 ## Windows 0.1.0 Preview
 
